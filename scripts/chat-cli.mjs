@@ -8,6 +8,7 @@ if (!turns.length) {
 }
 const messages = [];
 let quote;
+let data;
 for (const text of turns) {
   messages.push({ role: "user", content: text });
   console.log(`\nYOU: ${text}`);
@@ -16,17 +17,37 @@ for (const text of turns) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ messages, quote }),
   });
-  const data = await res.json();
-  if (!res.ok && !data.reply) {
-    console.log(`ERROR ${res.status}:`, data);
+  if (!res.ok) {
+    console.log(`ERROR ${res.status}:`, await res.json().catch(() => ({})));
     break;
   }
-  quote = data.quote ?? quote;
-  for (const c of data.cards ?? []) {
-    if (c.type === "quote" || c.type === "budget") console.log(`  [${c.type} card] total ₹${c.quote.total.toLocaleString("en-IN")}`);
-    else console.log(`  [${c.type} card]`);
+  let reply = "";
+  let done = {};
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  const handle = (line) => {
+    if (!line.trim()) return;
+    const ev = JSON.parse(line);
+    if (ev.type === "card") {
+      const c = ev.card;
+      if (c.type === "quote" || c.type === "budget") console.log(`  [${c.type} card] total ₹${c.quote.total.toLocaleString("en-IN")}`);
+      else console.log(`  [${c.type} card]`);
+    } else if (ev.type === "token") reply += ev.text;
+    else if (ev.type === "done") done = ev;
+  };
+  for (;;) {
+    const { value, done: end } = await reader.read();
+    if (end) break;
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop();
+    lines.forEach(handle);
   }
-  const tag = data.blocked ? ` (guard: ${data.blocked})` : data.error ? ` (${data.error})` : "";
-  console.log(`BOT: ${data.reply}${tag}`);
+  handle(buf);
+  quote = done.quote ?? quote;
+  const tag = done.blocked ? ` (guard: ${done.blocked})` : done.error ? ` (${done.error})` : "";
+  console.log(`BOT: ${reply.trim()}${tag}`);
+  data = { reply: reply.trim() };
   messages.push({ role: "assistant", content: data.reply });
 }

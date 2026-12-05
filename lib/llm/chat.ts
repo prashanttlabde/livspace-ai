@@ -50,6 +50,8 @@ export async function runChat(opts: {
   messages: ChatMessage[];
   quote?: Quote;
   client: ChatClient | null;
+  /** Called as soon as a tool returns a card, so the route can stream it before the reply. */
+  onCard?: (card: Card) => void;
 }): Promise<ChatResult> {
   const { messages } = opts;
   const clean = (t: string) => t.replace(/\*\*|__|`/g, "").replace(/₹\s+(?=[\d०-९])/g, "₹");
@@ -83,7 +85,10 @@ export async function runChat(opts: {
       for (const call of turn.toolCalls) {
         const out = runTool(call.name, call.arguments, state);
         collectNumbers(out.result, toolNumbers);
-        if (out.card) cards.push(out.card);
+        if (out.card) {
+          cards.push(out.card);
+          opts.onCard?.(out.card);
+        }
         wire.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(out.result) });
       }
     }

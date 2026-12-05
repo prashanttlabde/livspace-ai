@@ -1,6 +1,6 @@
 import { rehydrateQuote } from "@/lib/engine";
 import { getGroqClient } from "@/lib/llm/groq";
-import { runChat, type ChatMessage } from "@/lib/llm/chat";
+import { runChat, BUSY_MESSAGE, type ChatMessage } from "@/lib/llm/chat";
 
 // Allow time for one short rate-limit wait and retry.
 export const maxDuration = 30;
@@ -34,6 +34,14 @@ function cleanMessages(raw: unknown): ChatMessage[] | null {
   return out.length && out[out.length - 1].role === "user" ? out : null;
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Streams newline-delimited JSON:
+ *   {type:"card", card}        as soon as a tool returns (before the reply)
+ *   {type:"token", text}       the reply, word by word, only AFTER the guard has approved it
+ *   {type:"done", quote, blocked?, error?}
+ */
 export async function POST(req: Request) {
   const text = await req.text();
   if (text.length > MAX_BODY) return Response.json({ error: "too_large" }, { status: 413 });
@@ -48,13 +56,43 @@ export async function POST(req: Request) {
 
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
   if (limited(ip)) {
-    return Response.json({ reply: "I'm a bit busy. You can still use the buttons below.", cards: [], error: "llm_busy" }, { status: 429 });
+    return Response.json({ reply: BUSY_MESSAGE, cards: [], error: "llm_busy" }, { status: 429 });
   }
 
-  const result = await runChat({
-    messages,
-    quote: rehydrateQuote(body.quote),
-    client: getGroqClient(),
+  const quote = rehydrateQuote(body.quote);
+  const enc = new TextEncoder();
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (o: unknown) => {
+        try {
+          controller.enqueue(enc.encode(JSON.stringify(o) + "\n"));
+        } catch {
+          /* the browser went away */
+        }
+      };
+      try {
+        const result = await runChat({
+          messages,
+          quote,
+          client: getGroqClient(),
+          onCard: (card) => send({ type: "card", card }),
+        });
+        for (const piece of result.reply.match(/\S+\s*/g) ?? []) {
+          send({ type: "token", text: piece });
+          await sleep(16);
+        }
+        send({ type: "done", quote: result.quote, blocked: result.blocked, error: result.error });
+      } catch {
+        send({ type: "token", text: BUSY_MESSAGE });
+        send({ type: "done", error: "llm_error" });
+      } finally {
+        controller.close();
+      }
+    },
   });
-  return Response.json(result);
+
+  return new Response(stream, {
+    headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" },
+  });
 }
