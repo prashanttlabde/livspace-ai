@@ -1,8 +1,10 @@
 "use client";
 
-import type { Ref } from "react";
+import { useRef, useState, type Ref } from "react";
+import type { Quote } from "@/lib/engine";
 import AskBar from "./AskBar";
 import Chips, { type Chip } from "./Chips";
+import ItemSheet from "./ItemSheet";
 import MessageList from "./MessageList";
 import type { QuickReply, UIMessage } from "./types";
 
@@ -15,6 +17,7 @@ interface Props {
   onQuick: (q: QuickReply) => void;
   stageChips: Chip[];
   onNewChat: () => void;
+  onAskBudget: () => void;
   cardRef: Ref<HTMLElement>;
   inputRef: Ref<HTMLTextAreaElement>;
   /** Set when the on-screen keyboard shrinks the visible area (mobile). */
@@ -22,8 +25,14 @@ interface Props {
 }
 
 export default function ChatCanvas({
-  messages, input, onInput, onSend, busy, onQuick, stageChips, onNewChat, cardRef, inputRef, heightPx,
+  messages, input, onInput, onSend, busy, onQuick, stageChips, onNewChat, onAskBudget, cardRef, inputRef, heightPx,
 }: Props) {
+  const [sheet, setSheet] = useState<{ quote: Quote; lineId: string } | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const closeSheet = () => {
+    setSheet(null);
+    openerRef.current?.focus({ preventScroll: true });
+  };
   // The buttons inside a reply already offer the next steps; don't show them twice.
   const last = messages[messages.length - 1];
   const showStage = stageChips.length > 0 && !(last?.quick && last.quick.length > 0);
@@ -55,7 +64,16 @@ export default function ChatCanvas({
         </button>
       </header>
 
-      <MessageList messages={messages} onQuick={onQuick} quickDisabled={busy} />
+      <MessageList
+        messages={messages}
+        onQuick={onQuick}
+        quickDisabled={busy}
+        onOpenLine={(quote, lineId, opener) => {
+          openerRef.current = opener;
+          setSheet({ quote, lineId });
+        }}
+        onAskBudget={onAskBudget}
+      />
 
       {showStage && (
         <div className="px-4 pb-3">
@@ -64,6 +82,7 @@ export default function ChatCanvas({
       )}
       <AskBar id="ask-dock" variant="dock" value={input} onChange={onInput} onSend={onSend} disabled={busy} inputRef={inputRef} />
       <p className="bg-bg px-4 pb-2 text-center text-[11px] text-muted">Sample prices for a student project. Never offers discounts.</p>
+      {sheet && <ItemSheet quote={sheet.quote} lineId={sheet.lineId} onClose={closeSheet} />}
     </section>
   );
 }

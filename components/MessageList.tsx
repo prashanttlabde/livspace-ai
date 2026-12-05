@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { Quote } from "@/lib/engine";
 import Avatar from "./Avatar";
 import CardPreview from "./CardPreview";
 import type { QuickReply, UIMessage } from "./types";
@@ -9,10 +10,14 @@ export default function MessageList({
   messages,
   onQuick,
   quickDisabled,
+  onOpenLine,
+  onAskBudget,
 }: {
   messages: UIMessage[];
   onQuick: (q: QuickReply) => void;
   quickDisabled: boolean;
+  onOpenLine: (quote: Quote, lineId: string, opener: HTMLElement) => void;
+  onAskBudget: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLDivElement>(null);
@@ -39,7 +44,7 @@ export default function MessageList({
             <Avatar />
             <div className="min-w-0 flex-1 pt-0.5 text-[15px] leading-6">
               {m.cards.map((c, i) => (
-                <CardPreview key={i} card={c} />
+                <CardPreview key={i} card={c} interactive={m === last && !quickDisabled} onOpenLine={onOpenLine} onAskBudget={onAskBudget} />
               ))}
               {m.text && <p className={`whitespace-pre-wrap ${m.cards.length ? "mt-3" : ""}`}>{m.text}</p>}
               {m.streaming && !m.text && (

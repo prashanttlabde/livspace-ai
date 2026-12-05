@@ -1,44 +1,23 @@
+import type { Quote } from "@/lib/engine";
 import type { Card } from "@/lib/llm/tools";
+import QuoteCard from "./QuoteCard";
 import { inr } from "@/lib/format";
 
-// Plain preview of the cards. Phase 4 replaces the quote card with the full design.
-export default function CardPreview({ card }: { card: Card }) {
+// Quote and budget cards use QuoteCard. Item, booking and share cards stay simple until Phases 5 and 6.
+export default function CardPreview({
+  card,
+  interactive,
+  onOpenLine,
+  onAskBudget,
+}: {
+  card: Card;
+  interactive: boolean;
+  onOpenLine: (quote: Quote, lineId: string, opener: HTMLElement) => void;
+  onAskBudget: () => void;
+}) {
   const box = "mt-3 rounded-card border border-line bg-surface p-4 text-sm";
   if (card.type === "quote" || card.type === "budget") {
-    const q = card.quote;
-    return (
-      <div className={box}>
-        <p className="text-xs text-muted">
-          {q.inputs.bhk}BHK · {q.inputs.city} · sample quote
-        </p>
-        <p className="mt-1 font-serif text-3xl font-semibold">{inr(q.total)}</p>
-        <p className="text-xs text-muted">all-in, incl. GST and installation</p>
-        {q.originalTotal !== undefined && q.originalTotal !== q.total && (
-          <p className="mt-1 text-xs text-muted">Original quote: {inr(q.originalTotal)}</p>
-        )}
-        <p className="mt-3">
-          Locked {inr(q.locked)} · Could change up to {inr(q.couldChange.max)}
-        </p>
-        {q.fit && (
-          <p className="mt-1 font-medium">
-            {q.fit.overBy > 0 ? `${inr(q.fit.overBy)} over your ${inr(q.fit.budget)} budget` : `Within your ${inr(q.fit.budget)} budget, ${inr(q.fit.spareBy)} to spare`}
-          </p>
-        )}
-        {q.changes?.map((c) => (
-          <p key={c.group} className="mt-1 text-muted">
-            {c.group}: {c.from} to {c.to}, saves {inr(c.saves)}
-          </p>
-        ))}
-        <ul className="mt-3 divide-y divide-line border-t border-line">
-          {q.lines.map((l) => (
-            <li key={l.id} className="flex justify-between gap-3 py-1.5">
-              <span>{l.label}</span>
-              <span className="shrink-0 tabular-nums">{inr(l.price)}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
+    return <QuoteCard quote={card.quote} interactive={interactive} onOpenLine={onOpenLine} onAskBudget={onAskBudget} />;
   }
   if (card.type === "item") {
     const i = card.item;

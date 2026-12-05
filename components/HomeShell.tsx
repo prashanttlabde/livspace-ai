@@ -212,6 +212,7 @@ export default function HomeShell({ children }: { children: ReactNode }) {
           onQuick={runQuick}
           stageChips={stageChips}
           onNewChat={newChat}
+          onAskBudget={() => send("Fit this to my budget")}
           cardRef={cardRef}
           inputRef={dockInputRef}
           heightPx={vvh}
