@@ -2,6 +2,7 @@ import {
   asksForDiscount, checkNumbers, collectNumbers, discountRefusal, hasDevanagari,
   numberFallback, promisesDiscount, userNumbers,
 } from "../guard";
+import { ASKED_DETAIL, cleanReply, formatFallback } from "../guard/clean";
 import type { Quote } from "../engine";
 import { getDict, type Lang } from "../i18n";
 import { RETRY_NOTE, quoteNote, systemPrompt } from "./prompts";
@@ -41,7 +42,7 @@ export interface ChatResult {
   cards: Card[];
   /** The latest quote, for the browser to keep and send back next turn. */
   quote?: Quote;
-  blocked?: "numbers" | "discount" | "discount_ask";
+  blocked?: "numbers" | "discount" | "discount_ask" | "format";
   error?: ChatError;
   trace: ChatTrace;
 }
@@ -127,8 +128,20 @@ export async function runChat(opts: {
 
   try {
     let reply = await step();
+    let formatRetried = false;
+    const detail = ASKED_DETAIL.test(lastUser);
     for (let attempt = 0; ; attempt++) {
-      if (!reply) return done({ reply: numberFallback(hindi), blocked: "numbers" });
+      // Remove leaked thinking, repeats and extra questions. One retry if the reply was mostly that.
+      const cleaned = cleanReply(reply, { detail });
+      reply = cleaned.text;
+      if (!reply || cleaned.mostlyLeak) {
+        if (formatRetried) return done({ reply: formatFallback(hindi), blocked: "format" });
+        formatRetried = true;
+        wire.push({ role: "system", content: "Reply with ONLY the final message to the customer: short, plain, one question at a time. No notes to yourself." });
+        reply = await step();
+        attempt--;
+        continue;
+      }
       if (promisesDiscount(reply)) return done({ reply: discountRefusal(hindi), blocked: "discount" });
       const check = checkNumbers(reply, new Set([...toolNumbers, ...customerNumbers]));
       if (check.ok) return done({ reply });
