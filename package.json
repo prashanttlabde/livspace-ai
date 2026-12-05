@@ -9,9 +9,11 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "quote": "tsx scripts/print-quote.ts"
+    "quote": "tsx scripts/print-quote.ts",
+    "chat": "node scripts/chat-cli.mjs"
   },
   "dependencies": {
+    "groq-sdk": "^1.6.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

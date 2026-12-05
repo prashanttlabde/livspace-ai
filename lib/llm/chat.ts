@@ -1,0 +1,109 @@
+import {
+  asksForDiscount, checkNumbers, collectNumbers, discountRefusal, hasDevanagari,
+  numberFallback, promisesDiscount, userNumbers,
+} from "../guard";
+import type { Quote } from "../engine";
+import { RETRY_NOTE, SYSTEM_PROMPT } from "./prompts";
+import { TOOLS, runTool, type Card, type ToolState } from "./tools";
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/** Messages in the OpenAI-compatible shape that Groq uses. */
+export type WireMessage =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+export interface AssistantTurn {
+  content: string | null;
+  toolCalls: { id: string; name: string; arguments: string }[];
+}
+
+export interface ChatClient {
+  complete(args: { messages: WireMessage[]; tools: typeof TOOLS }): Promise<AssistantTurn>;
+}
+
+export type ChatError = "llm_busy" | "llm_error" | "llm_unavailable";
+
+export interface ChatResult {
+  reply: string;
+  cards: Card[];
+  /** The latest quote, for the browser to keep and send back next turn. */
+  quote?: Quote;
+  blocked?: "numbers" | "discount" | "discount_ask";
+  error?: ChatError;
+}
+
+const MAX_TOOL_ROUNDS = 4;
+
+export const BUSY_MESSAGE = "I'm a bit busy. You can still use the buttons below.";
+
+function errorKind(e: unknown): ChatError {
+  const status = (e as { status?: number })?.status;
+  return status === 429 ? "llm_busy" : "llm_error";
+}
+
+export async function runChat(opts: {
+  messages: ChatMessage[];
+  quote?: Quote;
+  client: ChatClient | null;
+}): Promise<ChatResult> {
+  const { messages } = opts;
+  const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
+  const hindi = hasDevanagari(lastUser);
+  const state: ToolState = { quote: opts.quote };
+  const cards: Card[] = [];
+  const done = (r: Omit<ChatResult, "cards" | "quote">): ChatResult => ({ ...r, cards, quote: state.quote });
+
+  // Discount asks never reach the LLM: the refusal is fixed and safe.
+  if (asksForDiscount(lastUser)) {
+    return done({ reply: discountRefusal(hindi), blocked: "discount_ask" });
+  }
+  if (!opts.client) return done({ reply: BUSY_MESSAGE, error: "llm_unavailable" });
+
+  const wire: WireMessage[] = [{ role: "system", content: SYSTEM_PROMPT }, ...messages];
+  const toolNumbers = new Set<number>();
+  const customerNumbers = userNumbers(messages.filter((m) => m.role === "user").map((m) => m.content));
+
+  // Runs the model (and any tool calls) until it gives a plain text reply.
+  async function step(): Promise<string> {
+    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+      const useTools = round < MAX_TOOL_ROUNDS;
+      const turn = await opts.client!.complete({ messages: wire, tools: useTools ? TOOLS : ([] as unknown as typeof TOOLS) });
+      if (!turn.toolCalls.length || !useTools) return (turn.content ?? "").trim();
+      wire.push({
+        role: "assistant",
+        content: turn.content,
+        tool_calls: turn.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
+      });
+      for (const call of turn.toolCalls) {
+        const out = runTool(call.name, call.arguments, state);
+        collectNumbers(out.result, toolNumbers);
+        if (out.card) cards.push(out.card);
+        wire.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(out.result) });
+      }
+    }
+    return "";
+  }
+
+  try {
+    let reply = await step();
+    for (let attempt = 0; ; attempt++) {
+      if (!reply) return done({ reply: numberFallback(hindi), blocked: "numbers" });
+      if (promisesDiscount(reply)) return done({ reply: discountRefusal(hindi), blocked: "discount" });
+      const check = checkNumbers(reply, new Set([...toolNumbers, ...customerNumbers]));
+      if (check.ok) return done({ reply });
+      if (attempt >= 1) return done({ reply: numberFallback(hindi), blocked: "numbers" });
+      // One retry: tell the model what was wrong and let it call a tool or drop the amount.
+      wire.push({ role: "assistant", content: reply });
+      wire.push({ role: "system", content: RETRY_NOTE(check.unsourced) });
+      reply = await step();
+    }
+  } catch (e) {
+    console.warn("chat: llm failure", (e as { status?: number })?.status ?? "unknown");
+    return done({ reply: BUSY_MESSAGE, error: errorKind(e) });
+  }
+}

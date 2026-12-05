@@ -146,3 +146,26 @@ describe("explainItem and bookingTerms", () => {
     expect(b.sample).toBe(true);
   });
 });
+
+describe("rehydrateQuote", () => {
+  it("rebuilds a tampered quote from its inputs", async () => {
+    const { rehydrateQuote } = await import("@/lib/engine");
+    const q = fitToBudget(buildQuote(premium), 520000);
+    const tampered = JSON.parse(JSON.stringify(q));
+    tampered.total = 1;
+    tampered.lines[0].price = 1;
+    tampered.originalTotal = 999999;
+    const r = rehydrateQuote(tampered)!;
+    expect(r.total).toBe(q.total);
+    expect(r.originalTotal).toBe(q.originalTotal);
+    expect(r.changes).toEqual(q.changes);
+    expect(r.fit).toEqual(q.fit);
+  });
+
+  it("returns undefined for junk", async () => {
+    const { rehydrateQuote } = await import("@/lib/engine");
+    expect(rehydrateQuote(null)).toBeUndefined();
+    expect(rehydrateQuote({ inputs: { bhk: 9 } })).toBeUndefined();
+    expect(rehydrateQuote("hello")).toBeUndefined();
+  });
+});
