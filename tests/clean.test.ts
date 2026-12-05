@@ -19,6 +19,13 @@ describe("cleanReply", () => {
     expect(c.changed).toBe(true);
   });
 
+  it("splits glued sentences even after a capital letter, such as 3 BHK.I'm", () => {
+    const live = "Great! How many BHK is your home (1, 2, or 3)?And what's the carpet area in sq ft? If you’re not sure, I can assume 850 sq ft for 2 BHK, or 1,200 sq ft for 3 BHK.I’m sorry, I need the carpet area to create a quote. Could you share that detail?";
+    const c = cleanReply(live);
+    expect(c.text).not.toMatch(/[a-zA-Z][.?!][A-Z]/);
+    expect((c.text.match(/\?/g) ?? []).length).toBe(1);
+  });
+
   it("leaves normal replies untouched", () => {
     for (const ok of [
       "Here is a sample quote for a 2BHK in Nagpur: ₹5,90,000 all-in. ₹5,60,000 is locked and up to ₹30,000 could change, for two named reasons. Want to see what is included?",

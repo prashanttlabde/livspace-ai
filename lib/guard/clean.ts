@@ -36,7 +36,7 @@ export interface Cleaned {
 
 export function cleanReply(raw: string, opts: { detail?: boolean } = {}): Cleaned {
   // "...?We'll need" -> "...? We'll need"; runs of spaces collapse; line breaks stay.
-  const spaced = raw.replace(/([a-z0-9)\u2019'"])([.?!])(?=[A-Z])/g, "$1$2 ").replace(/[ \t]+/g, " ").trim();
+  const spaced = raw.replace(/([A-Za-z0-9)\u2019'"])([.?!])(?=[A-Z])/g, "$1$2 ").replace(/[ \t]+/g, " ").trim();
 
   // Sentences, each remembering its line, so a list or paragraph layout survives.
   const items: { text: string; line: number }[] = [];
