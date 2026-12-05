@@ -4,6 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fitToBudget, originalOf, type ItemExplanation, type Quote } from "@/lib/engine";
 import { postJson, streamChat } from "@/lib/chatClient";
 import { inr } from "@/lib/format";
+import { cityLabel, type Dict, type Lang } from "@/lib/i18n";
+import { sessionId, track } from "@/lib/track";
+import { useT } from "./useT";
 import ChatCanvas from "./ChatCanvas";
 import type { Chip } from "./Chips";
 import Header from "./Header";
@@ -17,20 +20,20 @@ const nid = () => `m${++counter}`;
 
 // Quick replies: these call the engine directly, so they work even if the LLM is down.
 const CITIES = ["Mumbai", "Bengaluru", "Pune", "Nagpur", "Indore", "Other city"];
-const cityQuick = (): QuickReply[] => CITIES.map((c) => ({ label: c, action: { type: "city", city: c } }));
+const OTHER = "Other city";
+const cityQuick = (t: Dict, lang: Lang): QuickReply[] =>
+  CITIES.map((c) => ({ label: c === OTHER ? t.otherCity : cityLabel(c, lang), action: { type: "city", city: c } }));
 const bhkQuick = (city: string): QuickReply[] =>
   ([1, 2, 3] as const).map((b) => ({ label: `${b}BHK`, action: { type: "bhk", city, bhk: b } }));
-const followQuick = (): QuickReply[] => [
-  { label: "Why is the kitchen this price?", action: { type: "explain", lineId: "kitchen" } },
-  ...[400000, 500000, 600000].map((b): QuickReply => ({ label: `Fit to ${inr(b)}`, action: { type: "fit", budget: b } })),
+const followQuick = (t: Dict): QuickReply[] => [
+  { label: t.whyKitchen, action: { type: "explain", lineId: "kitchen" } },
+  ...[400000, 500000, 600000].map((b): QuickReply => ({ label: t.fitTo(inr(b)), action: { type: "fit", budget: b } })),
 ];
-const fallbackQuick = (quote?: Quote): QuickReply[] =>
-  quote ? followQuick() : [{ label: "Get a sample quote", action: { type: "startFlow" } }];
-
-const DESIGNER_NOTE =
-  "This is a demo, so no designer is connected and no details are collected. In a real version, this would hand your quote to a human designer.";
+const fallbackQuick = (t: Dict, quote?: Quote): QuickReply[] =>
+  quote ? followQuick(t) : [{ label: t.getSampleQuote, action: { type: "startFlow" } }];
 
 export default function HomeShell({ children }: { children: ReactNode }) {
+  const { t, lang } = useT();
   const [messages, setMessages] = useState<UIMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,6 +50,7 @@ export default function HomeShell({ children }: { children: ReactNode }) {
   const visibleRef = useRef(true);
 
   const started = messages.length > 0;
+  const chatOpenedRef = useRef(false);
 
   // Move focus to the right input when the chat opens or is reset.
   useEffect(() => {
@@ -98,13 +102,17 @@ export default function HomeShell({ children }: { children: ReactNode }) {
     const u = userMsg(text);
     const botId = nid();
     const history = [...messages, u].filter((m) => m.text).map((m) => ({ role: m.role, content: m.text }));
+    if (!chatOpenedRef.current) {
+      chatOpenedRef.current = true;
+      track("chat_opened", { lang });
+    }
     setMessages((prev) => [...prev, u, { id: botId, role: "assistant", text: "", cards: [], streaming: true }]);
     setBusy(true);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     let nextQuote = quote;
     let failed = false;
-    await streamChat({ messages: history.slice(-8), quote }, ctrl.signal, (ev) => {
+    await streamChat({ messages: history.slice(-8), quote, lang, sessionId: sessionId() }, ctrl.signal, (ev) => {
       if (ev.type === "card") patch(botId, (m) => ({ ...m, cards: [...m.cards, ev.card] }));
       else if (ev.type === "token") patch(botId, (m) => ({ ...m, text: m.text + ev.text }));
       else {
@@ -114,7 +122,7 @@ export default function HomeShell({ children }: { children: ReactNode }) {
     });
     if (ctrl.signal.aborted) return;
     setQuote(nextQuote);
-    patch(botId, (m) => ({ ...m, streaming: false, quick: failed ? fallbackQuick(nextQuote) : undefined }));
+    patch(botId, (m) => ({ ...m, streaming: false, quick: failed ? fallbackQuick(t, nextQuote) : undefined }));
     setBusy(false);
     noteUnread();
   }
@@ -128,21 +136,23 @@ export default function HomeShell({ children }: { children: ReactNode }) {
     const add = (m: UIMessage) => setMessages((prev) => [...prev, m]);
 
     if (a.type === "startFlow") {
-      add(botMsg("Which city is your home in?", { quick: cityQuick() }));
+      add(botMsg(t.askCity, { quick: cityQuick(t, lang) }));
     } else if (a.type === "city") {
-      add(botMsg("Which home type?", { quick: bhkQuick(a.city) }));
+      add(botMsg(t.askBhk, { quick: bhkQuick(a.city) }));
     } else if (a.type === "bhk") {
       setBusy(true);
       const res = await postJson<{ quote: Quote }>("/api/quote", { city: a.city, bhk: a.bhk });
       setBusy(false);
-      if (!res) return add(botMsg("Sorry, I couldn't build that quote. Please try again.", { quick: [{ label: "Start again", action: { type: "startFlow" } }] }));
+      if (!res) return add(botMsg(t.sorryQuote, { quick: [{ label: t.startAgain, action: { type: "startFlow" } }] }));
       setQuote(res.quote);
-      add(botMsg(`Here is a sample quote. I assumed a typical size for a ${a.bhk}BHK. You can tell me your exact area in the chat.`, { cards: [{ type: "quote", quote: res.quote }], quick: followQuick() }));
+      track("quote_created", { total: res.quote.total, bhk: a.bhk, source: "chip" });
+      add(botMsg(t.quoteReady(a.bhk), { cards: [{ type: "quote", quote: res.quote }], quick: followQuick(t) }));
     } else if (a.type === "explain") {
       setBusy(true);
       const res = await postJson<{ item: ItemExplanation }>("/api/explain", { quote, lineId: a.lineId });
       setBusy(false);
-      add(res ? botMsg("Here is what that line includes.", { cards: [{ type: "item", item: res.item }], quick: followQuick() }) : botMsg("Sorry, I couldn't load that. Please try again.", { quick: followQuick() }));
+      if (res) track("item_explained", { lineId: a.lineId, source: "chip" });
+      add(res ? botMsg(t.explainReady, { cards: [{ type: "item", item: res.item }], quick: followQuick(t) }) : botMsg(t.sorryLoad, { quick: followQuick(t) }));
     } else if (a.type === "fit") {
       openBudgetPanel(a.budget, false);
     }
@@ -157,19 +167,20 @@ export default function HomeShell({ children }: { children: ReactNode }) {
     const proposal = fitToBudget(original, start);
     setMessages((prev) => [
       ...prev,
-      ...(withUserMsg ? [userMsg("Fit to my budget")] : []),
-      botMsg("Set your budget and I will suggest changes. Nothing changes until you apply them.", { cards: [{ type: "budget", original, proposal }] }),
+      ...(withUserMsg ? [userMsg(t.fitToMyBudget)] : []),
+      botMsg(t.budgetPanelIntro, { cards: [{ type: "budget", original, proposal }] }),
     ]);
     noteUnread();
   }
 
   function applyFit(proposal: Quote) {
     setQuote(proposal);
+    track("budget_fit_applied", { budget: proposal.fit?.budget ?? 0, fittedTotal: proposal.total, originalTotal: proposal.originalTotal ?? proposal.total, within: (proposal.fit?.overBy ?? 0) === 0 });
     setMessages((prev) => [
       ...prev,
-      botMsg("Applied. Your original total stays visible for comparison, and you can go back any time.", {
+      botMsg(t.appliedMsg, {
         cards: [{ type: "quote", quote: proposal }],
-        quick: followQuick(),
+        quick: followQuick(t),
       }),
     ]);
     noteUnread();
@@ -179,12 +190,13 @@ export default function HomeShell({ children }: { children: ReactNode }) {
     if (!quote) return;
     const original = originalOf(quote);
     setQuote(original);
-    setMessages((prev) => [...prev, botMsg("Back to your original quote.", { cards: [{ type: "quote", quote: original }], quick: followQuick() })]);
+    setMessages((prev) => [...prev, botMsg(t.resetMsg, { cards: [{ type: "quote", quote: original }], quick: followQuick(t) })]);
     noteUnread();
   }
 
   function designer() {
-    setMessages((prev) => [...prev, userMsg("Talk to a designer"), botMsg(DESIGNER_NOTE)]);
+    track("designer_handoff_clicked", { total: quote?.total ?? 0 });
+    setMessages((prev) => [...prev, userMsg(t.talkToDesigner), botMsg(t.designerNote)]);
   }
 
   function newChat() {
@@ -204,17 +216,19 @@ export default function HomeShell({ children }: { children: ReactNode }) {
     dockInputRef.current?.focus({ preventScroll: true });
   }
 
-  const starters: Chip[] = [
-    { label: "Get a quote for my 2BHK", onClick: () => send("Get a quote for my 2BHK") },
-    { label: "My budget is ₹5 lakh, what fits?", onClick: () => send("My budget is ₹5 lakh, what fits?") },
-    { label: "Why do quotes go up later?", onClick: () => send("Why do quotes go up later?") },
-    { label: "Talk to a designer", onClick: designer },
-  ];
+  const starters: Chip[] = t.starters.map((s) => ({
+    label: s.label,
+    onClick: () => {
+      track("entry_chip_clicked", { chip: s.id });
+      if (s.id === "designer") designer();
+      else send(s.label);
+    },
+  }));
   const stageChips: Chip[] = quote
     ? [
-        { label: "Fit to my budget", onClick: () => openBudgetPanel() },
-        { label: "Why is the kitchen this price?", onClick: () => send("Why is the kitchen this price?") },
-        { label: "Booking terms", onClick: () => send("What are the booking terms?") },
+        { label: t.fitToMyBudget, onClick: () => openBudgetPanel() },
+        { label: t.whyKitchen, onClick: () => send(t.whyKitchen) },
+        { label: t.bookingTerms, onClick: () => send(t.bookingTermsMsg) },
       ]
     : [];
 
@@ -243,6 +257,7 @@ export default function HomeShell({ children }: { children: ReactNode }) {
           quote={quote}
           onApplyFit={applyFit}
           onReset={resetFit}
+          onBudgetSet={(budget) => track("budget_set", { budget })}
           cardRef={cardRef}
           inputRef={dockInputRef}
           heightPx={vvh}

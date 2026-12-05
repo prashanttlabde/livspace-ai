@@ -2,6 +2,9 @@ import { rehydrateQuote } from "@/lib/engine";
 import { getGroqClient } from "@/lib/llm/groq";
 import { runChat, BUSY_MESSAGE, type ChatMessage } from "@/lib/llm/chat";
 import { appOrigin } from "@/lib/share";
+import { parseLang } from "@/lib/i18n";
+import { logEvent } from "@/lib/db/events";
+import { cityTier } from "@/lib/engine";
 
 // Allow time for one short rate-limit wait and retry.
 export const maxDuration = 30;
@@ -46,7 +49,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function POST(req: Request) {
   const text = await req.text();
   if (text.length > MAX_BODY) return Response.json({ error: "too_large" }, { status: 413 });
-  let body: { messages?: unknown; quote?: unknown };
+  let body: { messages?: unknown; quote?: unknown; lang?: unknown; sessionId?: unknown };
   try {
     body = JSON.parse(text);
   } catch {
@@ -61,6 +64,9 @@ export async function POST(req: Request) {
   }
 
   const quote = rehydrateQuote(body.quote);
+  const lang = parseLang(body.lang);
+  const sid = typeof body.sessionId === "string" ? body.sessionId : undefined;
+  const events: Promise<void>[] = [];
   const enc = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -78,13 +84,24 @@ export async function POST(req: Request) {
           quote,
           client: getGroqClient(),
           origin: appOrigin(req.url),
-          onCard: (card) => send({ type: "card", card }),
+          lang,
+          onCard: (card) => {
+            send({ type: "card", card });
+            // Server-side events: counts only, never the chat text.
+            if (card.type === "quote") events.push(logEvent(sid, "quote_created", { total: card.quote.total, bhk: card.quote.inputs.bhk, cityTier: cityTier(card.quote.inputs.city), source: "chat" }));
+            else if (card.type === "item") events.push(logEvent(sid, "item_explained", { lineId: card.item.lineId, source: "chat" }));
+            else if (card.type === "budget") events.push(logEvent(sid, "budget_set", { budget: card.proposal.fit?.budget ?? 0, total: card.original.total, source: "chat" }));
+            else if (card.type === "booking") events.push(logEvent(sid, "booking_terms_viewed", { source: "chat" }));
+          },
         });
         for (const piece of result.reply.match(/\S+\s*/g) ?? []) {
           send({ type: "token", text: piece });
           await sleep(16);
         }
         send({ type: "done", quote: result.quote, blocked: result.blocked, error: result.error });
+        if (result.blocked) events.push(logEvent(sid, "guard_blocked", { reason: result.blocked }));
+        if (result.error) events.push(logEvent(sid, "llm_error", { reason: result.error }));
+        await Promise.all(events);
       } catch {
         send({ type: "token", text: BUSY_MESSAGE });
         send({ type: "done", error: "llm_error" });

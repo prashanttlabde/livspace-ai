@@ -1,5 +1,6 @@
 import { rehydrateQuote } from "@/lib/engine";
 import { dbConfigured, saveQuote } from "@/lib/db/neon";
+import { parseLang } from "@/lib/i18n";
 import { appOrigin, buildLinks } from "@/lib/share";
 
 // Tiny in-memory limiter so nobody can fill the free database by looping (per server instance).
@@ -18,7 +19,7 @@ export async function POST(req: Request) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
   if (limited(ip)) return Response.json({ error: "too_many" }, { status: 429 });
 
-  let body: { quote?: unknown };
+  let body: { quote?: unknown; lang?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
 
   try {
     const shareId = await saveQuote(quote);
-    return Response.json(buildLinks(quote, shareId, appOrigin(req.url)));
+    return Response.json(buildLinks(quote, shareId, appOrigin(req.url), parseLang(body.lang)));
   } catch {
     return Response.json({ error: "save_failed" }, { status: 500 });
   }

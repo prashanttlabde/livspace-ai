@@ -1,7 +1,8 @@
 import type { Quote } from "./engine";
 import type { Card } from "./llm/tools";
 
-export const BUSY_TEXT = "I'm a bit busy. You can still use the buttons below.";
+import type { Lang } from "./i18n";
+import { getDict } from "./i18n";
 
 export type StreamEvent =
   | { type: "card"; card: Card }
@@ -10,7 +11,7 @@ export type StreamEvent =
 
 /** Calls /api/chat and hands over each newline-delimited JSON event as it arrives. */
 export async function streamChat(
-  body: { messages: { role: "user" | "assistant"; content: string }[]; quote?: Quote },
+  body: { messages: { role: "user" | "assistant"; content: string }[]; quote?: Quote; lang?: Lang; sessionId?: string },
   signal: AbortSignal,
   onEvent: (e: StreamEvent) => void,
 ): Promise<void> {
@@ -23,7 +24,7 @@ export async function streamChat(
     });
     if (!res.ok || !res.body) {
       const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string };
-      onEvent({ type: "token", text: data.reply ?? BUSY_TEXT });
+      onEvent({ type: "token", text: data.reply ?? getDict(body.lang ?? "en").busy });
       onEvent({ type: "done", error: data.error ?? "llm_error" });
       return;
     }
@@ -50,7 +51,7 @@ export async function streamChat(
   } catch (e) {
     if (signal.aborted) return;
     void e;
-    onEvent({ type: "token", text: BUSY_TEXT });
+    onEvent({ type: "token", text: getDict(body.lang ?? "en").busy });
     onEvent({ type: "done", error: "llm_error" });
   }
 }

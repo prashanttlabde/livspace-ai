@@ -100,6 +100,7 @@ export interface ToolState {
   quote?: Quote;
   /** Public address of this app, used to build share links. */
   origin?: string;
+  lang?: "en" | "hi";
 }
 
 function compactQuote(q: Quote) {
@@ -195,7 +196,7 @@ export async function runTool(name: string, rawArgs: string, state: ToolState): 
           };
         }
         const shareId = await saveQuote(state.quote);
-        const links = buildLinks(state.quote, shareId, state.origin ?? "");
+        const links = buildLinks(state.quote, shareId, state.origin ?? "", state.lang ?? "en");
         return {
           result: { available: true, url: links.url, total: state.quote.total, note: "The link is ready. Buttons for PDF, WhatsApp and copy are shown under your reply." },
           card: { type: "share", share: links },

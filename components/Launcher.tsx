@@ -1,12 +1,15 @@
 "use client";
 
+import { useT } from "./useT";
+
 export default function Launcher({ show, unread, onClick }: { show: boolean; unread: boolean; onClick: () => void }) {
+  const { t } = useT();
   if (!show) return null;
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={unread ? "Back to the chat, new message" : "Back to the chat"}
+      aria-label={unread ? t.launcherUnreadAria : t.launcherAria}
       className="fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-ink font-serif text-base font-semibold text-bg shadow-lg transition-transform hover:scale-105"
     >
       CQ

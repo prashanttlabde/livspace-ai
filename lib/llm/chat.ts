@@ -3,7 +3,8 @@ import {
   numberFallback, promisesDiscount, userNumbers,
 } from "../guard";
 import type { Quote } from "../engine";
-import { RETRY_NOTE, SYSTEM_PROMPT } from "./prompts";
+import { getDict, type Lang } from "../i18n";
+import { RETRY_NOTE, systemPrompt } from "./prompts";
 import { TOOLS, runTool, type Card, type ToolState } from "./tools";
 
 export interface ChatMessage {
@@ -39,7 +40,7 @@ export interface ChatResult {
 
 const MAX_TOOL_ROUNDS = 4;
 
-export const BUSY_MESSAGE = "I'm a bit busy. You can still use the buttons below.";
+export const BUSY_MESSAGE = getDict("en").busy;
 
 function errorKind(e: unknown): ChatError {
   const status = (e as { status?: number })?.status;
@@ -54,12 +55,15 @@ export async function runChat(opts: {
   onCard?: (card: Card) => void;
   /** Public address of this app, for share links. */
   origin?: string;
+  /** Language chosen in the app. */
+  lang?: Lang;
 }): Promise<ChatResult> {
   const { messages } = opts;
   const clean = (t: string) => t.replace(/\*\*|__|`/g, "").replace(/₹\s+(?=[\d०-९])/g, "₹");
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
-  const hindi = hasDevanagari(lastUser);
-  const state: ToolState = { quote: opts.quote, origin: opts.origin };
+  const hindi = opts.lang === "hi" || hasDevanagari(lastUser);
+  const busyText = getDict(hindi ? "hi" : "en").busy;
+  const state: ToolState = { quote: opts.quote, origin: opts.origin, lang: opts.lang };
   const cards: Card[] = [];
   const done = (r: Omit<ChatResult, "cards" | "quote">): ChatResult => ({ ...r, cards, quote: state.quote });
 
@@ -67,9 +71,9 @@ export async function runChat(opts: {
   if (asksForDiscount(lastUser)) {
     return done({ reply: discountRefusal(hindi), blocked: "discount_ask" });
   }
-  if (!opts.client) return done({ reply: BUSY_MESSAGE, error: "llm_unavailable" });
+  if (!opts.client) return done({ reply: busyText, error: "llm_unavailable" });
 
-  const wire: WireMessage[] = [{ role: "system", content: SYSTEM_PROMPT }, ...messages];
+  const wire: WireMessage[] = [{ role: "system", content: systemPrompt(hindi ? "hi" : "en") }, ...messages];
   const toolNumbers = new Set<number>();
   const customerNumbers = userNumbers(messages.filter((m) => m.role === "user").map((m) => m.content));
 
@@ -112,6 +116,6 @@ export async function runChat(opts: {
     }
   } catch (e) {
     console.warn("chat: llm failure", (e as { status?: number })?.status ?? "unknown");
-    return done({ reply: BUSY_MESSAGE, error: errorKind(e) });
+    return done({ reply: busyText, error: errorKind(e) });
   }
 }

@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { explainItem, type Quote } from "@/lib/engine";
+import type { Quote } from "@/lib/engine";
 import { inr } from "@/lib/format";
+import { localizeLine } from "@/lib/i18n";
+import { useT } from "./useT";
 
 /** Slides up inside the chat panel: what a line includes, what it doesn't, and why it costs this. */
 export default function ItemSheet({ quote, lineId, onClose }: { quote: Quote; lineId: string; onClose: () => void }) {
+  const { t, lang } = useT();
   const closeRef = useRef<HTMLButtonElement>(null);
-  const item = explainItem(quote, lineId);
+  const line = quote.lines.find((l) => l.id === lineId);
 
   useEffect(() => {
     closeRef.current?.focus({ preventScroll: true });
@@ -18,7 +21,9 @@ export default function ItemSheet({ quote, lineId, onClose }: { quote: Quote; li
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  if (!item) return null;
+  if (!line) return null;
+  const loc = localizeLine(line, lang);
+  const title = line.group in t.group ? `${loc.name}: ${loc.sub}` : loc.name;
   return (
     <div className="absolute inset-0 z-30 flex items-end" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="absolute inset-0 bg-ink/45" aria-hidden="true" />
@@ -31,16 +36,16 @@ export default function ItemSheet({ quote, lineId, onClose }: { quote: Quote; li
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="sheet-title" className="font-serif text-xl font-semibold leading-snug">
-              {item.label}
+              {title}
             </h2>
             <p className="mt-1 text-sm text-muted">
-              {inr(item.price)} · {item.status === "partly" ? "could change, for named reasons" : "locked"}
+              {inr(line.price)} · {line.status === "partly" ? t.statusPartly : t.statusLocked}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close details"
+            aria-label={t.closeAria}
             className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-field hover:text-ink"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -49,22 +54,22 @@ export default function ItemSheet({ quote, lineId, onClose }: { quote: Quote; li
           </button>
         </div>
 
-        <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-muted">Includes</h3>
+        <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-muted">{t.includes}</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-          {item.includes.map((t) => (
-            <li key={t}>{t}</li>
+          {loc.includes.map((x) => (
+            <li key={x}>{x}</li>
           ))}
         </ul>
 
-        <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-muted">Not included</h3>
+        <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-muted">{t.notIncluded}</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-          {item.excludes.map((t) => (
-            <li key={t}>{t}</li>
+          {loc.excludes.map((x) => (
+            <li key={x}>{x}</li>
           ))}
         </ul>
 
-        <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-muted">Why this price</h3>
-        <p className="mt-2 text-sm leading-6">{item.why}</p>
+        <h3 className="mt-5 text-xs font-semibold uppercase tracking-wider text-muted">{t.whyThisPriceHeading}</h3>
+        <p className="mt-2 text-sm leading-6">{loc.why}</p>
 
         <button
           ref={closeRef}
@@ -72,7 +77,7 @@ export default function ItemSheet({ quote, lineId, onClose }: { quote: Quote; li
           onClick={onClose}
           className="mt-6 w-full rounded-md bg-ink px-5 py-3 text-[13px] font-semibold uppercase tracking-wider text-bg hover:bg-black"
         >
-          Close
+          {t.close}
         </button>
       </div>
     </div>

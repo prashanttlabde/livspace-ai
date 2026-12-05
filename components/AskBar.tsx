@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type Ref } from "react";
+import { useT } from "./useT";
 
 interface Props {
   value: string;
@@ -15,6 +16,7 @@ interface Props {
 const MAX_HEIGHT = 112; // about 4 lines
 
 export default function AskBar({ value, onChange, onSend, disabled, variant, inputRef, id }: Props) {
+  const { t } = useT();
   // Grow the box with the text, up to 4 lines.
   useEffect(() => {
     const el = document.getElementById(id) as HTMLTextAreaElement | null;
@@ -39,7 +41,7 @@ export default function AskBar({ value, onChange, onSend, disabled, variant, inp
       }
     >
       <label htmlFor={id} className="sr-only">
-        Ask Clear Quote AI about your home interiors quote
+        {t.askLabel}
       </label>
       <textarea
         id={id}
@@ -54,7 +56,7 @@ export default function AskBar({ value, onChange, onSend, disabled, variant, inp
           }
         }}
         maxLength={600}
-        placeholder={hero ? "Tell me about your home, e.g. 2BHK in Nagpur, budget ₹5 lakh…" : "Type your message…"}
+        placeholder={hero ? t.placeholderHero : t.placeholderDock}
         className={`min-h-[44px] w-full resize-none bg-transparent px-2 py-2.5 text-[15px] leading-6 text-ink placeholder:text-muted/80 focus:outline-none ${
           hero ? "" : "rounded-full bg-field px-4 focus:bg-field"
         }`}
@@ -63,7 +65,7 @@ export default function AskBar({ value, onChange, onSend, disabled, variant, inp
       <button
         type="submit"
         disabled={!canSend}
-        aria-label="Send message"
+        aria-label={t.sendAria}
         className="mb-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-bg transition-opacity disabled:cursor-not-allowed disabled:opacity-30"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

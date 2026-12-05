@@ -5,6 +5,7 @@ import type { Quote } from "@/lib/engine";
 import Avatar from "./Avatar";
 import CardPreview from "./CardPreview";
 import type { QuickReply, UIMessage } from "./types";
+import { useT } from "./useT";
 
 export default function MessageList({
   messages,
@@ -15,6 +16,7 @@ export default function MessageList({
   quote,
   onApplyFit,
   onReset,
+  onBudgetSet,
 }: {
   messages: UIMessage[];
   onQuick: (q: QuickReply) => void;
@@ -24,7 +26,9 @@ export default function MessageList({
   quote: Quote | undefined;
   onApplyFit: (proposal: Quote) => void;
   onReset: () => void;
+  onBudgetSet: (budget: number) => void;
 }) {
+  const { t } = useT();
   const ref = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLDivElement>(null);
   const last = messages[messages.length - 1];
@@ -50,11 +54,11 @@ export default function MessageList({
             <Avatar />
             <div className="min-w-0 flex-1 pt-0.5 text-[15px] leading-6">
               {m.cards.map((c, i) => (
-                <CardPreview key={i} card={c} interactive={m === last && !quickDisabled} onOpenLine={onOpenLine} onAskBudget={onAskBudget} quote={quote} onApplyFit={onApplyFit} onReset={onReset} />
+                <CardPreview key={i} card={c} interactive={m === last && !quickDisabled} onOpenLine={onOpenLine} onAskBudget={onAskBudget} quote={quote} onApplyFit={onApplyFit} onReset={onReset} onBudgetSet={onBudgetSet} />
               ))}
               {m.text && <p className={`whitespace-pre-wrap ${m.cards.length ? "mt-3" : ""}`}>{m.text}</p>}
               {m.streaming && !m.text && (
-                <span role="status" aria-label="Thinking" className="mt-1 inline-flex gap-1 py-2">
+                <span role="status" aria-label={t.thinking} className="mt-1 inline-flex gap-1 py-2">
                   <span className="thinking-dot h-1.5 w-1.5 rounded-full bg-muted" />
                   <span className="thinking-dot h-1.5 w-1.5 rounded-full bg-muted" />
                   <span className="thinking-dot h-1.5 w-1.5 rounded-full bg-muted" />

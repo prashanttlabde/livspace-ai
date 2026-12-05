@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useT } from "./useT";
 
 /** Pass `url` when the link is known (works from server components), or `getUrl` to create it on click. */
 export default function CopyLinkButton({ url, getUrl, className }: { url?: string; getUrl?: () => Promise<string | null>; className: string }) {
+  const { t } = useT();
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -15,14 +17,14 @@ export default function CopyLinkButton({ url, getUrl, className }: { url?: strin
         try {
           await navigator.clipboard.writeText(link);
         } catch {
-          window.prompt("Copy this link:", link);
+          window.prompt(t.copyPrompt, link);
           return;
         }
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       }}
     >
-      {copied ? "Link copied" : "Copy link"}
+      {copied ? t.linkCopied : t.copyLink}
     </button>
   );
 }

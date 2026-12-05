@@ -1,15 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { fitToBudget, type Quote, type Tier } from "@/lib/engine";
-import { GROUP_TITLE } from "@/lib/engine/ratecard";
+import { fitToBudget, type Quote } from "@/lib/engine";
+import { useT } from "./useT";
 import { inr } from "@/lib/format";
 
 const STEP = 10000;
 const MIN = 50000;
 const MAX = 50000000;
 const clamp = (n: number) => Math.min(MAX, Math.max(MIN, Math.round(n)));
-const cap = (t: Tier) => t.charAt(0).toUpperCase() + t.slice(1);
 
 interface Props {
   /** The quote before any fit. The panel always fits from this, so a higher budget restores items. */
@@ -22,11 +21,14 @@ interface Props {
   interactive: boolean;
   onApply: (proposal: Quote) => void;
   onReset: () => void;
+  /** Called once per budget the customer settles on, for the metrics. */
+  onBudgetSet?: (budget: number) => void;
 }
 
 const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).every((k) => a[k] === b[k]);
 
-export default function BudgetPanel({ original, initial, current, interactive, onApply, onReset }: Props) {
+export default function BudgetPanel({ original, initial, current, interactive, onApply, onReset, onBudgetSet }: Props) {
+  const { t } = useT();
   const [budget, setBudget] = useState(clamp(initial.fit?.budget ?? original.total));
   const [draft, setDraft] = useState<string | null>(null);
   const proposal = useMemo(() => fitToBudget(original, budget), [original, budget]);
@@ -41,24 +43,33 @@ export default function BudgetPanel({ original, initial, current, interactive, o
   const commitDraft = () => {
     if (draft === null) return;
     const n = Number(draft.replace(/\D/g, ""));
-    if (n > 0) setBudget(clamp(n));
+    if (n > 0) {
+      setBudget(clamp(n));
+      onBudgetSet?.(clamp(n));
+    }
     setDraft(null);
+  };
+
+  const step = (d: number) => {
+    const b = clamp(budget + d);
+    setBudget(b);
+    onBudgetSet?.(b);
   };
 
   const stepBtn =
     "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line text-lg text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
-    <section className="mt-3 rounded-card border border-line bg-surface p-4 text-sm sm:p-5" aria-label="Fit to your budget">
-      <h3 className="font-serif text-lg font-semibold">Fit to your budget</h3>
-      <p className="mt-0.5 text-xs text-muted">Nothing changes until you tap Apply. No discounts, only scope and materials.</p>
+    <section className="mt-3 rounded-card border border-line bg-surface p-4 text-sm sm:p-5" aria-label={t.budgetTitle}>
+      <h3 className="font-serif text-lg font-semibold">{t.budgetTitle}</h3>
+      <p className="mt-0.5 text-xs text-muted">{t.budgetNote}</p>
 
       <div className="mt-4 flex items-center justify-center gap-3">
-        <button type="button" className={stepBtn} disabled={!interactive || budget <= MIN} onClick={() => setBudget(clamp(budget - STEP))} aria-label="Lower budget by ten thousand rupees">
+        <button type="button" className={stepBtn} disabled={!interactive || budget <= MIN} onClick={() => step(-STEP)} aria-label={t.lowerAria}>
           −
         </button>
         <label className="sr-only" htmlFor={`budget-${initial.id}`}>
-          Your budget in rupees
+          {t.budgetInputLabel}
         </label>
         <input
           id={`budget-${initial.id}`}
@@ -82,19 +93,19 @@ export default function BudgetPanel({ original, initial, current, interactive, o
           }}
           className="w-40 rounded-lg border border-line bg-field px-3 py-2 text-center font-serif text-2xl font-semibold tabular-nums disabled:opacity-60"
         />
-        <button type="button" className={stepBtn} disabled={!interactive || budget >= MAX} onClick={() => setBudget(clamp(budget + STEP))} aria-label="Raise budget by ten thousand rupees">
+        <button type="button" className={stepBtn} disabled={!interactive || budget >= MAX} onClick={() => step(STEP)} aria-label={t.raiseAria}>
           +
         </button>
       </div>
 
       <p className="mt-4 text-center font-medium">
-        {origOver > 0 ? `Your original quote is ${inr(origOver)} over this budget` : `Your original quote is within this budget, ${inr(budget - original.total)} to spare`}
+        {origOver > 0 ? t.origOver(inr(origOver)) : t.origWithin(inr(budget - original.total))}
       </p>
 
       <div
         className="mt-3 h-2.5 overflow-hidden rounded-full bg-field"
         role="img"
-        aria-label={stillOver ? `New total ${inr(proposal.total)}, ${inr(proposal.fit?.overBy ?? 0)} over budget` : `New total ${inr(proposal.total)}, within budget`}
+        aria-label={t.barAria(inr(proposal.total), stillOver ? inr(proposal.fit?.overBy ?? 0) : null)}
       >
         <div className={stillOver ? "h-full bg-accent" : "h-full bg-ink"} style={{ width: `${pct}%` }} />
       </div>
@@ -104,32 +115,32 @@ export default function BudgetPanel({ original, initial, current, interactive, o
           {proposal.changes!.map((c) => (
             <li key={c.group} className="flex items-baseline justify-between gap-3 py-2.5">
               <span>
-                <span className="font-medium">{GROUP_TITLE[c.group]}:</span> {cap(c.fromTier)} to {c.toTier}
+                {t.groupTier(t.group[c.group], t.tier[c.fromTier], t.tier[c.toTier])}
               </span>
-              <span className="shrink-0 text-muted">saves {inr(c.saves)}</span>
+              <span className="shrink-0 text-muted">{t.savesAmount(inr(c.saves))}</span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="mt-4 rounded-lg bg-bg p-3 text-center text-muted">No changes needed at this budget.</p>
+        <p className="mt-4 rounded-lg bg-bg p-3 text-center text-muted">{t.noChanges}</p>
       )}
 
       <div className="mt-3 flex items-baseline justify-between gap-3">
-        <span className="text-muted">New total</span>
+        <span className="text-muted">{t.newTotal}</span>
         <span className="font-serif text-xl font-semibold">{inr(proposal.total)}</span>
       </div>
       <div className="flex items-baseline justify-between gap-3 text-xs text-muted">
-        <span>Original total</span>
+        <span>{t.originalTotal}</span>
         <span>{inr(original.total)}</span>
       </div>
 
       {stillOver && (
         <p className="mt-3 rounded-lg bg-warn-soft p-3">
-          Even the leanest options stay {inr(proposal.fit!.overBy)} over this budget. A human designer can help from here.
+          {t.leanestOver(inr(proposal.fit!.overBy))}
         </p>
       )}
       {!stillOver && hasChanges && (
-        <p className="mt-3 text-center text-muted">Within budget, {inr(proposal.fit!.spareBy)} to spare.</p>
+        <p className="mt-3 text-center text-muted">{t.withinSpare(inr(proposal.fit!.spareBy))}</p>
       )}
 
       {interactive && (
@@ -140,11 +151,11 @@ export default function BudgetPanel({ original, initial, current, interactive, o
             onClick={() => onApply(proposal)}
             className="rounded-md bg-ink px-5 py-3 text-[13px] font-semibold uppercase tracking-wider text-bg hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {applied ? "Applied" : "Apply these changes"}
+            {applied ? t.applied : t.applyChanges}
           </button>
           {canReset && (
             <button type="button" onClick={onReset} className="rounded-full border border-line bg-bg px-4 py-2.5 text-sm text-muted hover:border-ink hover:text-ink">
-              Back to original quote
+              {t.backToOriginal}
             </button>
           )}
         </div>

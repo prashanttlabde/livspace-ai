@@ -4,7 +4,9 @@ import { useId, useState } from "react";
 import type { Quote } from "@/lib/engine";
 import { inr } from "@/lib/format";
 import LockedBar from "./LockedBar";
+import { cityLabel, localizeLine, localizeReason, optionLabel } from "@/lib/i18n";
 import ShareRow from "./ShareRow";
+import { useT } from "./useT";
 
 interface Props {
   quote: Quote;
@@ -15,16 +17,11 @@ interface Props {
   onReset: () => void;
 }
 
-function splitLabel(label: string, status: "locked" | "partly"): [string, string] {
-  const i = label.indexOf(": ");
-  if (i > 0) return [label.slice(0, i), label.slice(i + 2)];
-  return [label, status === "partly" ? "Could change, see reasons" : "Fixed amount"];
-}
-
 const pill =
   "rounded-full border border-line bg-bg px-4 py-2 text-sm text-muted transition-colors hover:border-ink hover:text-ink";
 
 export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget, onReset }: Props) {
+  const { t, lang } = useT();
   const [open, setOpen] = useState(false);
   const reasonsId = useId();
   const { total, locked, couldChange } = quote;
@@ -32,20 +29,20 @@ export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget,
   const n = couldChange.reasons.length;
 
   return (
-    <article className="mt-3 rounded-card border border-line bg-surface p-4 sm:p-5" aria-label="Sample quote">
+    <article className="mt-3 rounded-card border border-line bg-surface p-4 sm:p-5" aria-label={t.quoteAria}>
       <p className="text-xs text-muted">
-        {quote.inputs.bhk}BHK · {quote.inputs.city} · sample quote
+        {quote.inputs.bhk}BHK · {cityLabel(quote.inputs.city, lang)} · {t.sampleQuoteWord}
       </p>
       <p className="mt-1 font-serif text-4xl font-semibold leading-tight">{inr(total)}</p>
-      <p className="text-xs text-muted">all-in, incl. GST and installation</p>
+      <p className="text-xs text-muted">{t.allIn}</p>
 
       {quote.originalTotal !== undefined && quote.originalTotal !== total && (
         <p className="mt-2 text-xs text-muted">
-          Original quote: <span className="line-through">{inr(quote.originalTotal)}</span>
+          {t.originalQuote} <span className="line-through">{inr(quote.originalTotal)}</span>
         </p>
       )}
 
-      <LockedBar total={total} locked={locked} couldChangeMax={couldChange.max} reasonCount={n}>
+      <LockedBar t={t} total={total} locked={locked} couldChangeMax={couldChange.max} reasonCount={n}>
         <button
           type="button"
           aria-expanded={open}
@@ -53,19 +50,22 @@ export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget,
           onClick={() => setOpen((v) => !v)}
           className="font-medium text-accent underline underline-offset-2"
         >
-          {n} named reasons
+          {t.namedReasons(n)}
         </button>
       </LockedBar>
       {open && (
         <ul id={reasonsId} className="mt-3 space-y-2">
-          {couldChange.reasons.map((r) => (
-            <li key={r.name} className="rounded-lg bg-warn-soft p-3 text-sm">
-              <p className="font-semibold">
-                {r.name} <span className="font-normal text-muted">· up to {inr(r.max)}</span>
-              </p>
-              <p className="mt-0.5 text-muted">{r.text}</p>
-            </li>
-          ))}
+          {couldChange.reasons.map((r) => {
+            const lr = localizeReason(r, lang);
+            return (
+              <li key={r.name} className="rounded-lg bg-warn-soft p-3 text-sm">
+                <p className="font-semibold">
+                  {lr.name} <span className="font-normal text-muted">· {t.upTo} {inr(r.max)}</span>
+                </p>
+                <p className="mt-0.5 text-muted">{lr.text}</p>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -75,18 +75,18 @@ export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget,
           {quote.fit && (
             <p className="font-semibold">
               {quote.fit.overBy > 0
-                ? `${inr(quote.fit.overBy)} over your ${inr(quote.fit.budget)} budget`
-                : `Within your ${inr(quote.fit.budget)} budget, ${inr(quote.fit.spareBy)} to spare`}
+                ? t.overBudgetBy(inr(quote.fit.overBy), inr(quote.fit.budget))
+                : t.withinBudgetSpare(inr(quote.fit.budget), inr(quote.fit.spareBy))}
             </p>
           )}
           {quote.changes?.map((c) => (
             <p key={c.group} className="mt-1 text-muted">
-              {c.from} to {c.to}, saves {inr(c.saves)}
+              {t.groupTier(t.group[c.group], optionLabel(c.group, c.fromTier, c.from, lang), optionLabel(c.group, c.toTier, c.to, lang))}, {t.savesAmount(inr(c.saves))}
             </p>
           ))}
           {interactive && quote.changes && (
             <button type="button" onClick={onReset} className="mt-2 font-medium text-accent underline underline-offset-2">
-              Back to original quote
+              {t.backToOriginal}
             </button>
           )}
         </div>
@@ -95,13 +95,13 @@ export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget,
       {/* Item rows */}
       <ul className="mt-4 divide-y divide-line border-t border-line">
         {quote.lines.map((l) => {
-          const [name, sub] = splitLabel(l.label, l.status);
+          const { name, sub } = localizeLine(l, lang);
           return (
             <li key={l.id}>
               <button
                 type="button"
                 onClick={(e) => onOpenLine(quote, l.id, e.currentTarget)}
-                aria-label={`${name}, ${sub}, ${inr(l.price)}. Show details`}
+                aria-label={`${name}, ${sub}, ${inr(l.price)}. ${t.showDetails}`}
                 className="flex w-full items-center gap-3 py-3 text-left hover:bg-bg/60"
               >
                 <span className="min-w-0 flex-1">
@@ -121,10 +121,10 @@ export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget,
       {interactive && (
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={onAskBudget} className={pill}>
-            Fit to my budget
+            {t.fitToMyBudget}
           </button>
           <button type="button" onClick={(e) => onOpenLine(quote, priciest.id, e.currentTarget)} className={pill}>
-            Why this price?
+            {t.whyThisPrice}
           </button>
         </div>
       )}
