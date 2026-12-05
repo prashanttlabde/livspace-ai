@@ -52,12 +52,14 @@ export async function runChat(opts: {
   client: ChatClient | null;
   /** Called as soon as a tool returns a card, so the route can stream it before the reply. */
   onCard?: (card: Card) => void;
+  /** Public address of this app, for share links. */
+  origin?: string;
 }): Promise<ChatResult> {
   const { messages } = opts;
   const clean = (t: string) => t.replace(/\*\*|__|`/g, "").replace(/₹\s+(?=[\d०-९])/g, "₹");
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
   const hindi = hasDevanagari(lastUser);
-  const state: ToolState = { quote: opts.quote };
+  const state: ToolState = { quote: opts.quote, origin: opts.origin };
   const cards: Card[] = [];
   const done = (r: Omit<ChatResult, "cards" | "quote">): ChatResult => ({ ...r, cards, quote: state.quote });
 
@@ -83,7 +85,7 @@ export async function runChat(opts: {
         tool_calls: turn.toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
       });
       for (const call of turn.toolCalls) {
-        const out = runTool(call.name, call.arguments, state);
+        const out = await runTool(call.name, call.arguments, state);
         collectNumbers(out.result, toolNumbers);
         if (out.card) {
           cards.push(out.card);

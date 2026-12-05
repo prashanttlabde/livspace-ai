@@ -1,6 +1,7 @@
 import { rehydrateQuote } from "@/lib/engine";
 import { getGroqClient } from "@/lib/llm/groq";
 import { runChat, BUSY_MESSAGE, type ChatMessage } from "@/lib/llm/chat";
+import { appOrigin } from "@/lib/share";
 
 // Allow time for one short rate-limit wait and retry.
 export const maxDuration = 30;
@@ -76,6 +77,7 @@ export async function POST(req: Request) {
           messages,
           quote,
           client: getGroqClient(),
+          origin: appOrigin(req.url),
           onCard: (card) => send({ type: "card", card }),
         });
         for (const piece of result.reply.match(/\S+\s*/g) ?? []) {

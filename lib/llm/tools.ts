@@ -2,6 +2,8 @@ import {
   bookingTerms, buildQuote, explainItem, GROUPS, originalOf, refit,
   type ItemExplanation, type BookingTerms, type Quote, type QuoteInputs,
 } from "../engine";
+import { dbConfigured, saveQuote } from "../db/neon";
+import { buildLinks, type ShareLinks } from "../share";
 
 // JSON schemas the LLM sees (OpenAI-compatible, which Groq uses).
 export const TOOLS = [
@@ -73,7 +75,7 @@ export const TOOLS = [
     type: "function" as const,
     function: {
       name: "save_and_share",
-      description: "Save and share the current quote.",
+      description: "Save the current quote and create a share link, PDF and WhatsApp link.",
       parameters: { type: "object", properties: {} },
     },
   },
@@ -85,7 +87,8 @@ export type Card =
   | { type: "budget"; original: Quote; proposal: Quote }
   | { type: "item"; item: ItemExplanation }
   | { type: "booking"; terms: BookingTerms }
-  | { type: "share"; available: false };
+  /** `share` is null when sharing is not switched on (no database). */
+  | { type: "share"; share: ShareLinks | null };
 
 export interface ToolOutcome {
   /** What the LLM sees. Every number in here counts as "sourced". */
@@ -95,6 +98,8 @@ export interface ToolOutcome {
 
 export interface ToolState {
   quote?: Quote;
+  /** Public address of this app, used to build share links. */
+  origin?: string;
 }
 
 function compactQuote(q: Quote) {
@@ -114,7 +119,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const NO_QUOTE = { error: "There is no quote yet. Ask the customer for city, home type (BHK) and carpet area first." };
 
 /** Run one tool. Mutates `state.quote` when a tool changes the quote. Never throws. */
-export function runTool(name: string, rawArgs: string, state: ToolState): ToolOutcome {
+export async function runTool(name: string, rawArgs: string, state: ToolState): Promise<ToolOutcome> {
   let args: unknown = {};
   try {
     args = rawArgs && rawArgs.trim() ? JSON.parse(rawArgs) : {};
@@ -183,9 +188,17 @@ export function runTool(name: string, rawArgs: string, state: ToolState): ToolOu
       }
       case "save_and_share": {
         if (!state.quote) return { result: NO_QUOTE };
+        if (!dbConfigured()) {
+          return {
+            result: { available: false, message: "Sharing is not switched on in this demo. Tell the customer, and offer a human designer." },
+            card: { type: "share", share: null },
+          };
+        }
+        const shareId = await saveQuote(state.quote);
+        const links = buildLinks(state.quote, shareId, state.origin ?? "");
         return {
-          result: { available: false, message: "Sharing is not switched on in this build yet. Tell the customer it is coming soon." },
-          card: { type: "share", available: false },
+          result: { available: true, url: links.url, total: state.quote.total, note: "The link is ready. Buttons for PDF, WhatsApp and copy are shown under your reply." },
+          card: { type: "share", share: links },
         };
       }
       default:

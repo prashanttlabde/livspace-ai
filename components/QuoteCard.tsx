@@ -3,6 +3,8 @@
 import { useId, useState } from "react";
 import type { Quote } from "@/lib/engine";
 import { inr } from "@/lib/format";
+import LockedBar from "./LockedBar";
+import ShareRow from "./ShareRow";
 
 interface Props {
   quote: Quote;
@@ -26,7 +28,6 @@ export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget,
   const [open, setOpen] = useState(false);
   const reasonsId = useId();
   const { total, locked, couldChange } = quote;
-  const lockedPct = total > 0 ? Math.max(0, Math.min(100, (locked / total) * 100)) : 100;
   const priciest = quote.lines.reduce((a, b) => (b.price > a.price ? b : a));
   const n = couldChange.reasons.length;
 
@@ -44,34 +45,17 @@ export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget,
         </p>
       )}
 
-      {/* Locked vs could-change */}
-      <div
-        className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-field"
-        role="img"
-        aria-label={`Locked ${inr(locked)}, could change up to ${inr(couldChange.max)}`}
-      >
-        <div className="bg-ink" style={{ width: `${lockedPct}%` }} />
-        <div className="bg-accent" style={{ width: `${100 - lockedPct}%`, minWidth: couldChange.max > 0 ? 6 : 0 }} />
-      </div>
-      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
-        <p>
-          <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-ink align-middle" aria-hidden="true" />
-          Locked <strong className="font-semibold">{inr(locked)}</strong>
-        </p>
-        <p>
-          <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-accent align-middle" aria-hidden="true" />
-          Could change up to <strong className="font-semibold">{inr(couldChange.max)}</strong>, for{" "}
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={reasonsId}
-            onClick={() => setOpen((v) => !v)}
-            className="font-medium text-accent underline underline-offset-2"
-          >
-            {n} named reasons
-          </button>
-        </p>
-      </div>
+      <LockedBar total={total} locked={locked} couldChangeMax={couldChange.max} reasonCount={n}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={reasonsId}
+          onClick={() => setOpen((v) => !v)}
+          className="font-medium text-accent underline underline-offset-2"
+        >
+          {n} named reasons
+        </button>
+      </LockedBar>
       {open && (
         <ul id={reasonsId} className="mt-3 space-y-2">
           {couldChange.reasons.map((r) => (
@@ -142,14 +126,9 @@ export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget,
           <button type="button" onClick={(e) => onOpenLine(quote, priciest.id, e.currentTarget)} className={pill}>
             Why this price?
           </button>
-          <button type="button" disabled title="Coming soon" className={`${pill} cursor-not-allowed opacity-50 hover:border-line hover:text-muted`}>
-            Download PDF · soon
-          </button>
-          <button type="button" disabled title="Coming soon" className={`${pill} cursor-not-allowed opacity-50 hover:border-line hover:text-muted`}>
-            Share on WhatsApp · soon
-          </button>
         </div>
       )}
+      {interactive && <ShareRow quote={quote} />}
     </article>
   );
 }

@@ -2,9 +2,10 @@ import type { Quote } from "@/lib/engine";
 import type { Card } from "@/lib/llm/tools";
 import BudgetPanel from "./BudgetPanel";
 import QuoteCard from "./QuoteCard";
+import ShareLinksCard from "./ShareLinksCard";
 import { inr } from "@/lib/format";
 
-// Quote cards use QuoteCard, budget cards use BudgetPanel. Item, booking and share cards stay simple until Phase 6.
+// Quote cards use QuoteCard, budget cards use BudgetPanel. Item and booking cards stay simple.
 export default function CardPreview({
   card,
   interactive,
@@ -54,5 +55,5 @@ export default function CardPreview({
       </div>
     );
   }
-  return <div className={box}>Sharing is coming soon.</div>;
+  return <ShareLinksCard share={card.share} />;
 }
