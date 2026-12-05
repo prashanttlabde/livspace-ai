@@ -1,23 +1,34 @@
 import type { Quote } from "@/lib/engine";
 import type { Card } from "@/lib/llm/tools";
+import BudgetPanel from "./BudgetPanel";
 import QuoteCard from "./QuoteCard";
 import { inr } from "@/lib/format";
 
-// Quote and budget cards use QuoteCard. Item, booking and share cards stay simple until Phases 5 and 6.
+// Quote cards use QuoteCard, budget cards use BudgetPanel. Item, booking and share cards stay simple until Phase 6.
 export default function CardPreview({
   card,
   interactive,
   onOpenLine,
   onAskBudget,
+  quote,
+  onApplyFit,
+  onReset,
 }: {
   card: Card;
   interactive: boolean;
   onOpenLine: (quote: Quote, lineId: string, opener: HTMLElement) => void;
   onAskBudget: () => void;
+  /** The quote currently applied in the chat. */
+  quote: Quote | undefined;
+  onApplyFit: (proposal: Quote) => void;
+  onReset: () => void;
 }) {
   const box = "mt-3 rounded-card border border-line bg-surface p-4 text-sm";
-  if (card.type === "quote" || card.type === "budget") {
-    return <QuoteCard quote={card.quote} interactive={interactive} onOpenLine={onOpenLine} onAskBudget={onAskBudget} />;
+  if (card.type === "quote") {
+    return <QuoteCard quote={card.quote} interactive={interactive} onOpenLine={onOpenLine} onAskBudget={onAskBudget} onReset={onReset} />;
+  }
+  if (card.type === "budget") {
+    return <BudgetPanel original={card.original} initial={card.proposal} current={quote} interactive={interactive} onApply={onApplyFit} onReset={onReset} />;
   }
   if (card.type === "item") {
     const i = card.item;

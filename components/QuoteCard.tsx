@@ -10,6 +10,7 @@ interface Props {
   interactive: boolean;
   onOpenLine: (quote: Quote, lineId: string, opener: HTMLElement) => void;
   onAskBudget: () => void;
+  onReset: () => void;
 }
 
 function splitLabel(label: string, status: "locked" | "partly"): [string, string] {
@@ -21,7 +22,7 @@ function splitLabel(label: string, status: "locked" | "partly"): [string, string
 const pill =
   "rounded-full border border-line bg-bg px-4 py-2 text-sm text-muted transition-colors hover:border-ink hover:text-ink";
 
-export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget }: Props) {
+export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget, onReset }: Props) {
   const [open, setOpen] = useState(false);
   const reasonsId = useId();
   const { total, locked, couldChange } = quote;
@@ -99,6 +100,11 @@ export default function QuoteCard({ quote, interactive, onOpenLine, onAskBudget 
               {c.from} to {c.to}, saves {inr(c.saves)}
             </p>
           ))}
+          {interactive && quote.changes && (
+            <button type="button" onClick={onReset} className="mt-2 font-medium text-accent underline underline-offset-2">
+              Back to original quote
+            </button>
+          )}
         </div>
       )}
 

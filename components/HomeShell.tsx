@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Quote } from "@/lib/engine";
-import type { ItemExplanation } from "@/lib/engine";
+import { fitToBudget, originalOf, type ItemExplanation, type Quote } from "@/lib/engine";
 import { postJson, streamChat } from "@/lib/chatClient";
 import { inr } from "@/lib/format";
 import ChatCanvas from "./ChatCanvas";
@@ -145,14 +144,42 @@ export default function HomeShell({ children }: { children: ReactNode }) {
       setBusy(false);
       add(res ? botMsg("Here is what that line includes.", { cards: [{ type: "item", item: res.item }], quick: followQuick() }) : botMsg("Sorry, I couldn't load that. Please try again.", { quick: followQuick() }));
     } else if (a.type === "fit") {
-      setBusy(true);
-      const res = await postJson<{ quote: Quote }>("/api/fit", { quote, budget: a.budget });
-      setBusy(false);
-      if (!res) return add(botMsg("Sorry, I couldn't fit that budget. Please try again.", { quick: followQuick() }));
-      setQuote(res.quote);
-      const over = res.quote.fit && res.quote.fit.overBy > 0;
-      add(botMsg(over ? "Even the leanest options are above that budget. A human designer can help from here." : "Here is your quote fitted to that budget. The original total is shown too.", { cards: [{ type: "budget", quote: res.quote }], quick: followQuick() }));
+      openBudgetPanel(a.budget, false);
     }
+    noteUnread();
+  }
+
+  // ----- Budget panel (no LLM): the panel fits from the ORIGINAL quote and only applies on tap -----
+  function openBudgetPanel(budget?: number, withUserMsg = true) {
+    if (busy || !quote) return;
+    const original = originalOf(quote);
+    const start = budget ?? Math.max(50000, Math.round((original.total * 0.9) / 10000) * 10000);
+    const proposal = fitToBudget(original, start);
+    setMessages((prev) => [
+      ...prev,
+      ...(withUserMsg ? [userMsg("Fit to my budget")] : []),
+      botMsg("Set your budget and I will suggest changes. Nothing changes until you apply them.", { cards: [{ type: "budget", original, proposal }] }),
+    ]);
+    noteUnread();
+  }
+
+  function applyFit(proposal: Quote) {
+    setQuote(proposal);
+    setMessages((prev) => [
+      ...prev,
+      botMsg("Applied. Your original total stays visible for comparison, and you can go back any time.", {
+        cards: [{ type: "quote", quote: proposal }],
+        quick: followQuick(),
+      }),
+    ]);
+    noteUnread();
+  }
+
+  function resetFit() {
+    if (!quote) return;
+    const original = originalOf(quote);
+    setQuote(original);
+    setMessages((prev) => [...prev, botMsg("Back to your original quote.", { cards: [{ type: "quote", quote: original }], quick: followQuick() })]);
     noteUnread();
   }
 
@@ -185,7 +212,7 @@ export default function HomeShell({ children }: { children: ReactNode }) {
   ];
   const stageChips: Chip[] = quote
     ? [
-        { label: "Fit to my budget", onClick: () => send("Fit this to my budget") },
+        { label: "Fit to my budget", onClick: () => openBudgetPanel() },
         { label: "Why is the kitchen this price?", onClick: () => send("Why is the kitchen this price?") },
         { label: "Booking terms", onClick: () => send("What are the booking terms?") },
       ]
@@ -212,7 +239,10 @@ export default function HomeShell({ children }: { children: ReactNode }) {
           onQuick={runQuick}
           stageChips={stageChips}
           onNewChat={newChat}
-          onAskBudget={() => send("Fit this to my budget")}
+          onAskBudget={() => openBudgetPanel()}
+          quote={quote}
+          onApplyFit={applyFit}
+          onReset={resetFit}
           cardRef={cardRef}
           inputRef={dockInputRef}
           heightPx={vvh}

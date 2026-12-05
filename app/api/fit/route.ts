@@ -1,4 +1,4 @@
-import { fitToBudget, rehydrateQuote } from "@/lib/engine";
+import { refit, rehydrateQuote } from "@/lib/engine";
 
 export async function POST(req: Request) {
   let body: { quote?: unknown; budget?: unknown };
@@ -13,5 +13,5 @@ export async function POST(req: Request) {
   if (!Number.isFinite(budget) || budget < 50000 || budget > 50000000) {
     return Response.json({ error: "Budget must be between 50,000 and 5,00,00,000 rupees." }, { status: 400 });
   }
-  return Response.json({ quote: fitToBudget(quote, budget) });
+  return Response.json({ quote: refit(quote, budget) });
 }

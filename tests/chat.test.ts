@@ -58,17 +58,31 @@ describe("runChat", () => {
     expect(r.reply).toContain("rather not guess");
   });
 
-  it("repeats the customer's own budget and fits through the engine", async () => {
+  it("repeats the customer's own budget and only PROPOSES a fit", async () => {
     const q = buildQuote({ city: "Mumbai", bhk: 2, carpetAreaSqft: 850, options: { kitchen: "premium", wardrobes: "premium", tvUnit: "premium", falseCeiling: "premium" } });
     const client = fake([
       call("fit_to_budget", { budget: 550000 }),
-      say("For your ₹5.5 lakh budget I moved some items to leaner options."),
+      say("For your ₹5.5 lakh budget I suggest some leaner options. Tap Apply these changes if you like them."),
     ]);
     const r = await runChat({ messages: user("my budget is 5.5 lakh"), quote: q, client });
     expect(r.blocked).toBeUndefined();
-    expect(r.quote!.total).toBeLessThanOrEqual(550000);
-    expect(r.quote!.originalTotal).toBe(q.total);
-    expect(r.cards[0]).toMatchObject({ type: "budget" });
+    // the quote is NOT changed until the customer applies it
+    expect(r.quote!.total).toBe(q.total);
+    expect(r.quote!.changes).toBeUndefined();
+    const card = r.cards[0];
+    expect(card.type).toBe("budget");
+    if (card.type === "budget") {
+      expect(card.original.total).toBe(q.total);
+      expect(card.proposal.total).toBeLessThanOrEqual(550000);
+      expect(card.proposal.originalTotal).toBe(q.total);
+    }
+  });
+
+  it("blocks a reply that claims the fit was already applied with an invented total", async () => {
+    const q = buildQuote({ city: "Mumbai", bhk: 2, carpetAreaSqft: 850 });
+    const client = fake([call("fit_to_budget", { budget: 450000 }), say("Done, your new total is ₹4,44,444."), say("Done, your new total is ₹4,44,444.")]);
+    const r = await runChat({ messages: user("budget 4.5 lakh"), quote: q, client });
+    expect(r.blocked).toBe("numbers");
   });
 
   it("refuses discount requests without calling the LLM", async () => {

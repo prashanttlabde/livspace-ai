@@ -75,6 +75,20 @@ function computeChanges(
   return changes;
 }
 
+/** The quote as it was before any budget-fit (same inputs, original options). No fit info. */
+export function originalOf(quote: Quote): Quote {
+  const options = { ...quote.inputs.options };
+  for (const c of quote.changes ?? []) {
+    if (quote.inputs.scope[c.group]) options[c.group] = c.fromTier;
+  }
+  return buildQuote({ ...quote.inputs, options }, quote.id);
+}
+
+/** Fit to a budget starting from the ORIGINAL quote, so a higher budget can restore items. */
+export function refit(quote: Quote, budget: number): Quote {
+  return fitToBudget(originalOf(quote), budget);
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 /**

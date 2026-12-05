@@ -12,12 +12,18 @@ export default function MessageList({
   quickDisabled,
   onOpenLine,
   onAskBudget,
+  quote,
+  onApplyFit,
+  onReset,
 }: {
   messages: UIMessage[];
   onQuick: (q: QuickReply) => void;
   quickDisabled: boolean;
   onOpenLine: (quote: Quote, lineId: string, opener: HTMLElement) => void;
   onAskBudget: () => void;
+  quote: Quote | undefined;
+  onApplyFit: (proposal: Quote) => void;
+  onReset: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLDivElement>(null);
@@ -44,7 +50,7 @@ export default function MessageList({
             <Avatar />
             <div className="min-w-0 flex-1 pt-0.5 text-[15px] leading-6">
               {m.cards.map((c, i) => (
-                <CardPreview key={i} card={c} interactive={m === last && !quickDisabled} onOpenLine={onOpenLine} onAskBudget={onAskBudget} />
+                <CardPreview key={i} card={c} interactive={m === last && !quickDisabled} onOpenLine={onOpenLine} onAskBudget={onAskBudget} quote={quote} onApplyFit={onApplyFit} onReset={onReset} />
               ))}
               {m.text && <p className={`whitespace-pre-wrap ${m.cards.length ? "mt-3" : ""}`}>{m.text}</p>}
               {m.streaming && !m.text && (

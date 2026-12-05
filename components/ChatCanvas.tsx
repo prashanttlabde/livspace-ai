@@ -18,6 +18,9 @@ interface Props {
   stageChips: Chip[];
   onNewChat: () => void;
   onAskBudget: () => void;
+  quote: Quote | undefined;
+  onApplyFit: (proposal: Quote) => void;
+  onReset: () => void;
   cardRef: Ref<HTMLElement>;
   inputRef: Ref<HTMLTextAreaElement>;
   /** Set when the on-screen keyboard shrinks the visible area (mobile). */
@@ -25,7 +28,7 @@ interface Props {
 }
 
 export default function ChatCanvas({
-  messages, input, onInput, onSend, busy, onQuick, stageChips, onNewChat, onAskBudget, cardRef, inputRef, heightPx,
+  messages, input, onInput, onSend, busy, onQuick, stageChips, onNewChat, onAskBudget, quote, onApplyFit, onReset, cardRef, inputRef, heightPx,
 }: Props) {
   const [sheet, setSheet] = useState<{ quote: Quote; lineId: string } | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -73,6 +76,9 @@ export default function ChatCanvas({
           setSheet({ quote, lineId });
         }}
         onAskBudget={onAskBudget}
+        quote={quote}
+        onApplyFit={onApplyFit}
+        onReset={onReset}
       />
 
       {showStage && (

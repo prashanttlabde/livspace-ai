@@ -1,5 +1,5 @@
 import {
-  bookingTerms, buildQuote, explainItem, fitToBudget, GROUPS,
+  bookingTerms, buildQuote, explainItem, GROUPS, originalOf, refit,
   type ItemExplanation, type BookingTerms, type Quote, type QuoteInputs,
 } from "../engine";
 
@@ -53,7 +53,7 @@ export const TOOLS = [
     type: "function" as const,
     function: {
       name: "fit_to_budget",
-      description: "Fit the current quote to a budget in rupees (leaner options, never a discount).",
+      description: "Propose changes that fit the quote to a budget in rupees (leaner options, never a discount). Does not apply them.",
       parameters: {
         type: "object",
         properties: { budget: { type: "number", description: "Rupees, e.g. 550000" } },
@@ -81,7 +81,8 @@ export const TOOLS = [
 
 export type Card =
   | { type: "quote"; quote: Quote }
-  | { type: "budget"; quote: Quote }
+  /** A proposal only. The browser applies it when the customer taps "Apply these changes". */
+  | { type: "budget"; original: Quote; proposal: Quote }
   | { type: "item"; item: ItemExplanation }
   | { type: "booking"; terms: BookingTerms }
   | { type: "share"; available: false };
@@ -153,12 +154,28 @@ export function runTool(name: string, rawArgs: string, state: ToolState): ToolOu
         if (!Number.isFinite(budget) || budget < 50000 || budget > 50000000) {
           return { result: { error: "Budget must be between 50,000 and 5,00,00,000 rupees. Ask the customer to confirm it." } };
         }
-        const fitted = fitToBudget(state.quote, budget);
-        state.quote = fitted;
-        const note = fitted.fit && fitted.fit.overBy > 0
-          ? "Still over budget even with the leanest options. Say so honestly and offer a human designer."
-          : undefined;
-        return { result: { ...compactQuote(fitted), note }, card: { type: "budget", quote: fitted } };
+        const original = originalOf(state.quote);
+        const proposal = refit(state.quote, budget);
+        const needsChanges = original.total > budget;
+        const note = !needsChanges
+          ? "The quote is already within budget. No changes are needed."
+          : proposal.fit && proposal.fit.overBy > 0
+            ? "Even the leanest options stay over budget. Say so honestly and offer a human designer. This is only a proposal: tell the customer to tap Apply these changes."
+            : "This is only a proposal. Tell the customer to tap Apply these changes. Never say it was applied.";
+        return {
+          result: {
+            budget,
+            originalTotal: original.total,
+            proposal: {
+              total: proposal.total,
+              overBy: proposal.fit?.overBy ?? 0,
+              spareBy: proposal.fit?.spareBy ?? 0,
+              changes: proposal.changes?.map((c) => ({ group: c.group, from: c.from, to: c.to, saves: c.saves })),
+            },
+            note,
+          },
+          card: { type: "budget", original, proposal },
+        };
       }
       case "booking_terms": {
         const terms = bookingTerms();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingTerms, buildQuote, explainItem, fitToBudget, cityTier, GROUPS, type QuoteInputs } from "@/lib/engine";
+import { bookingTerms, buildQuote, explainItem, fitToBudget, originalOf, refit, cityTier, GROUPS, type QuoteInputs } from "@/lib/engine";
 
 const home: QuoteInputs = { city: "Mumbai", bhk: 2, carpetAreaSqft: 850 };
 const premium: QuoteInputs = {
@@ -167,5 +167,35 @@ describe("rehydrateQuote", () => {
     expect(rehydrateQuote(null)).toBeUndefined();
     expect(rehydrateQuote({ inputs: { bhk: 9 } })).toBeUndefined();
     expect(rehydrateQuote("hello")).toBeUndefined();
+  });
+});
+
+describe("originalOf and refit", () => {
+  it("originalOf restores the exact pre-fit quote", () => {
+    const q = buildQuote(premium);
+    const f = fitToBudget(q, 480000);
+    const o = originalOf(f);
+    expect(o.total).toBe(q.total);
+    expect(o.inputs.options).toEqual(q.inputs.options);
+    expect(o.changes).toBeUndefined();
+    expect(o.fit).toBeUndefined();
+    expect(originalOf(q).total).toBe(q.total);
+  });
+
+  it("a higher budget restores items instead of staying stuck at the lower fit", () => {
+    const q = buildQuote(premium);
+    const low = refit(q, 450000);
+    const high = refit(low, 560000);
+    expect(high.total).toBeGreaterThan(low.total);
+    expect(high.total).toBeLessThanOrEqual(560000);
+    expect(high.originalTotal).toBe(q.total);
+    expect(high.changes!.reduce((s, c) => s + c.saves, 0)).toBe(q.total - high.total);
+  });
+
+  it("refit above the original total changes nothing and never upgrades", () => {
+    const q = buildQuote(home);
+    const f = refit(fitToBudget(q, q.total - 40000), q.total + 100000);
+    expect(f.total).toBe(q.total);
+    expect(f.changes).toBeUndefined();
   });
 });
