@@ -38,6 +38,16 @@ describe("share helpers", () => {
   });
 });
 
+describe("PDF (Hindi)", () => {
+  it("renders a Hindi PDF without crashing (Devanagari shaping)", async () => {
+    for (const quote of [q, fitToBudget(q, 400000)]) {
+      const bytes = await buildQuotePdf(quote, "hi");
+      expect(Buffer.from(bytes.slice(0, 5)).toString()).toBe("%PDF-");
+      expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThanOrEqual(1);
+    }
+  });
+});
+
 describe("PDF", () => {
   it("renders a valid A4 PDF with the rupee sign, for a plain and a fitted quote", async () => {
     for (const quote of [q, fitToBudget(buildQuote({ city: "Mumbai", bhk: 3, carpetAreaSqft: 1300, options: { kitchen: "premium", wardrobes: "premium", tvUnit: "premium", falseCeiling: "premium" } }), 900000)]) {

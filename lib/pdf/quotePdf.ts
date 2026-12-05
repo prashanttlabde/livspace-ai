@@ -1,3 +1,5 @@
+// fontkit's Devanagari shaper was compiled with a helper it expects as a global. Without this, Hindi PDFs crash.
+import "regenerator-runtime/runtime";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import fontkit from "@pdf-lib/fontkit";
