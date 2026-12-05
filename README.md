@@ -35,7 +35,7 @@ Copy `.env.example` to `.env.local` and fill in the values (never commit it).
 Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
 
 ## Deploy (Vercel hobby plan, free)
-1. Push to GitHub, then on vercel.com choose **Add New, Project** and import the repo.
+1. Push to GitHub, then on vercel.com choose **Add New, Project** and import the repo. The app is at the repo root, so leave Root Directory as it is.
 2. Add the four environment variables above (Project Settings, Environment Variables).
 3. Deploy. Then set `NEXT_PUBLIC_APP_URL` to the live URL and redeploy once.
 4. Create the Neon tables once from your computer: `node --env-file=.env.local scripts/db-setup.mjs`.
