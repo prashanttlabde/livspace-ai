@@ -2,7 +2,10 @@ import { rehydrateQuote } from "@/lib/engine";
 import { getGroqClient } from "@/lib/llm/groq";
 import { runChat, type ChatMessage } from "@/lib/llm/chat";
 
-const MAX_MESSAGES = 10;
+// Allow time for one short rate-limit wait and retry.
+export const maxDuration = 30;
+
+const MAX_MESSAGES = 8;
 const MAX_CHARS = 600;
 const MAX_BODY = 40_000;
 

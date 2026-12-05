@@ -46,3 +46,6 @@ next-env.d.ts
 # reference screenshots are for me only (they show the real Livspace brand)
 /docs/design-reference/
 /public/design-reference/
+
+# stray editor copies of env files
+/Untitled

@@ -9,19 +9,19 @@ export const TOOLS = [
     type: "function" as const,
     function: {
       name: "create_quote",
-      description: "Build a sample all-in quote from the home details. Call only when city, bhk and carpet area are known.",
+      description: "Build a sample quote. Needs city, bhk and carpet area.",
       parameters: {
         type: "object",
         properties: {
-          city: { type: "string", description: "City name, for example Nagpur" },
-          bhk: { type: "integer", enum: [1, 2, 3], description: "Home type: 1, 2 or 3 BHK" },
-          carpetAreaSqft: { type: "number", description: "Carpet area in square feet" },
+          city: { type: "string" },
+          bhk: { type: "integer", enum: [1, 2, 3] },
+          carpetAreaSqft: { type: "number" },
           scope: {
             type: "object",
-            description: "Which items to include. Omit to include all.",
+            description: "Items to include; omit for all",
             properties: Object.fromEntries(GROUPS.map((g) => [g, { type: "boolean" }])),
           },
-          style: { type: "string", description: "Optional style, for example modern" },
+          style: { type: "string" },
         },
         required: ["city", "bhk", "carpetAreaSqft"],
       },
@@ -31,7 +31,7 @@ export const TOOLS = [
     type: "function" as const,
     function: {
       name: "get_quote",
-      description: "Return the current quote (total, locked, could-change, lines) so you can state its figures.",
+      description: "Get the current quote figures.",
       parameters: { type: "object", properties: {} },
     },
   },
@@ -39,11 +39,11 @@ export const TOOLS = [
     type: "function" as const,
     function: {
       name: "explain_item",
-      description: "Explain one line of the current quote: what is included, not included and why it costs this much.",
+      description: "Explain one line of the current quote.",
       parameters: {
         type: "object",
         properties: {
-          lineId: { type: "string", enum: [...GROUPS, "civil", "installation"], description: "Which line to explain" },
+          lineId: { type: "string", enum: [...GROUPS, "civil", "installation"] },
         },
         required: ["lineId"],
       },
@@ -53,10 +53,10 @@ export const TOOLS = [
     type: "function" as const,
     function: {
       name: "fit_to_budget",
-      description: "Fit the current quote to a budget in rupees by moving items to leaner options. Never gives a discount.",
+      description: "Fit the current quote to a budget in rupees (leaner options, never a discount).",
       parameters: {
         type: "object",
-        properties: { budget: { type: "number", description: "Budget in rupees, for example 550000" } },
+        properties: { budget: { type: "number", description: "Rupees, e.g. 550000" } },
         required: ["budget"],
       },
     },
@@ -65,7 +65,7 @@ export const TOOLS = [
     type: "function" as const,
     function: {
       name: "booking_terms",
-      description: "Return the sample booking terms (amount, adjustment, refund window).",
+      description: "Get the sample booking terms.",
       parameters: { type: "object", properties: {} },
     },
   },
@@ -73,7 +73,7 @@ export const TOOLS = [
     type: "function" as const,
     function: {
       name: "save_and_share",
-      description: "Save the current quote and get a share link, PDF and WhatsApp link.",
+      description: "Save and share the current quote.",
       parameters: { type: "object", properties: {} },
     },
   },

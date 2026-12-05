@@ -52,6 +52,7 @@ export async function runChat(opts: {
   client: ChatClient | null;
 }): Promise<ChatResult> {
   const { messages } = opts;
+  const clean = (t: string) => t.replace(/\*\*|__|`/g, "").replace(/₹\s+(?=[\d०-९])/g, "₹");
   const lastUser = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
   const hindi = hasDevanagari(lastUser);
   const state: ToolState = { quote: opts.quote };
@@ -73,7 +74,7 @@ export async function runChat(opts: {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
       const useTools = round < MAX_TOOL_ROUNDS;
       const turn = await opts.client!.complete({ messages: wire, tools: useTools ? TOOLS : ([] as unknown as typeof TOOLS) });
-      if (!turn.toolCalls.length || !useTools) return (turn.content ?? "").trim();
+      if (!turn.toolCalls.length || !useTools) return clean(turn.content ?? "").trim();
       wire.push({
         role: "assistant",
         content: turn.content,
