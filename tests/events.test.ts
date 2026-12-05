@@ -32,6 +32,13 @@ describe("computeMetrics", () => {
     expect(m.sharesPerQuote).toBeCloseTo(1 / 2);
     expect(m.guardBlocks).toBe(1);
   });
+  it("ignores eval sessions completely", () => {
+    const m = computeMetrics([row("eval-abc12345", "chat_opened"), row("eval-abc12345", "quote_created"), row("real-session-1", "chat_opened")]);
+    expect(m.totalEvents).toBe(1);
+    expect(m.chatsOpened).toBe(1);
+    expect(m.quotes).toBe(0);
+    expect(m.sessions).toBe(1);
+  });
   it("returns null rates with no data", () => {
     const m = computeMetrics([]);
     expect(m.chatToQuoteRate).toBeNull();

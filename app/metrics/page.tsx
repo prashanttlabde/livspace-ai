@@ -18,7 +18,7 @@ async function Numbers() {
   let rows: EventRow[];
   try {
     const sql = neon(process.env.DATABASE_URL!);
-    rows = (await sql`select session_id, type, meta from events where created_at > now() - interval '30 days' order by id desc limit 20000`) as EventRow[];
+    rows = (await sql`select session_id, type, meta from events where created_at > now() - interval '30 days' and session_id not like 'eval-%' order by id desc limit 20000`) as EventRow[];
   } catch {
     return <p className="rounded-lg bg-warn-soft p-4">Couldn&apos;t read the events right now. Please try again later.</p>;
   }

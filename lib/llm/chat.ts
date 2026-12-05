@@ -29,6 +29,13 @@ export interface ChatClient {
 
 export type ChatError = "llm_busy" | "llm_error" | "llm_unavailable";
 
+/** What happened inside a turn. Engine data and tool names only. The route sends it only to eval sessions. */
+export interface ChatTrace {
+  tools: { name: string; args: unknown; result: unknown }[];
+  /** True when a fixed refusal answered without calling the model. */
+  routed?: "discount_ask";
+}
+
 export interface ChatResult {
   reply: string;
   cards: Card[];
@@ -36,6 +43,7 @@ export interface ChatResult {
   quote?: Quote;
   blocked?: "numbers" | "discount" | "discount_ask";
   error?: ChatError;
+  trace: ChatTrace;
 }
 
 const MAX_TOOL_ROUNDS = 4;
@@ -65,10 +73,12 @@ export async function runChat(opts: {
   const busyText = getDict(hindi ? "hi" : "en").busy;
   const state: ToolState = { quote: opts.quote, origin: opts.origin, lang: opts.lang };
   const cards: Card[] = [];
-  const done = (r: Omit<ChatResult, "cards" | "quote">): ChatResult => ({ ...r, cards, quote: state.quote });
+  const trace: ChatTrace = { tools: [] };
+  const done = (r: Omit<ChatResult, "cards" | "quote" | "trace">): ChatResult => ({ ...r, cards, quote: state.quote, trace });
 
   // Discount asks never reach the LLM: the refusal is fixed and safe.
   if (asksForDiscount(lastUser)) {
+    trace.routed = "discount_ask";
     return done({ reply: discountRefusal(hindi), blocked: "discount_ask" });
   }
   if (!opts.client) return done({ reply: busyText, error: "llm_unavailable" });
@@ -91,6 +101,13 @@ export async function runChat(opts: {
       for (const call of turn.toolCalls) {
         const out = await runTool(call.name, call.arguments, state);
         collectNumbers(out.result, toolNumbers);
+        let parsedArgs: unknown = call.arguments;
+        try {
+          parsedArgs = JSON.parse(call.arguments || "{}");
+        } catch {
+          /* keep the raw text */
+        }
+        trace.tools.push({ name: call.name, args: parsedArgs, result: out.result });
         if (out.card) {
           cards.push(out.card);
           opts.onCard?.(out.card);

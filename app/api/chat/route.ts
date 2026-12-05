@@ -98,7 +98,9 @@ export async function POST(req: Request) {
           send({ type: "token", text: piece });
           await sleep(16);
         }
-        send({ type: "done", quote: result.quote, blocked: result.blocked, error: result.error });
+        // Only eval sessions get the trace (tool names, arguments, engine results). Real visitors never see it.
+        const trace = sid?.startsWith("eval-") ? result.trace : undefined;
+        send({ type: "done", quote: result.quote, blocked: result.blocked, error: result.error, trace });
         if (result.blocked) events.push(logEvent(sid, "guard_blocked", { reason: result.blocked }));
         if (result.error) events.push(logEvent(sid, "llm_error", { reason: result.error }));
         await Promise.all(events);

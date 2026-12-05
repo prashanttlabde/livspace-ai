@@ -32,7 +32,11 @@ const TYPES: EventType[] = [
 
 const ratio = (a: number, b: number): number | null => (b > 0 ? a / b : null);
 
-export function computeMetrics(rows: EventRow[]): Metrics {
+/** Sessions from the eval runner start with this prefix and never count as real use. */
+export const EVAL_PREFIX = "eval-";
+
+export function computeMetrics(allRows: EventRow[]): Metrics {
+  const rows = allRows.filter((r) => !r.session_id.startsWith(EVAL_PREFIX));
   const counts = Object.fromEntries(TYPES.map((t) => [t, 0])) as Record<EventType, number>;
   const sessions = new Set<string>();
   const sessionsWith = (t: EventType) => new Set(rows.filter((r) => r.type === t).map((r) => r.session_id));

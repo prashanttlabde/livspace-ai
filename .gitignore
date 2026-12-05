@@ -49,3 +49,9 @@ next-env.d.ts
 
 # stray editor copies of env files
 /Untitled
+
+# eval runs: keep only each run's summary.md
+/evals/results/*
+!/evals/results/*/
+/evals/results/*/*
+!/evals/results/*/summary.md

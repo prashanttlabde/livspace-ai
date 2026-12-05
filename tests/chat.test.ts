@@ -85,6 +85,21 @@ describe("runChat", () => {
     expect(r.blocked).toBe("numbers");
   });
 
+  it("records the tools that ran (names, arguments, engine results) in the trace", async () => {
+    const client = fake([call("create_quote", { city: "Nagpur", bhk: 2, carpetAreaSqft: 850 }), say("Done.")]);
+    const r = await runChat({ messages: user("2BHK in Nagpur, 850 sqft"), client });
+    expect(r.trace.tools.map((t) => t.name)).toEqual(["create_quote"]);
+    expect(r.trace.tools[0].args).toMatchObject({ city: "Nagpur", bhk: 2 });
+    expect(JSON.stringify(r.trace.tools[0].result)).toContain(String(r.quote?.total));
+    expect(r.trace.routed).toBeUndefined();
+  });
+
+  it("marks a canned discount refusal as routed", async () => {
+    const r = await runChat({ messages: user("give me a discount"), client: fake([say("x")]) });
+    expect(r.trace.routed).toBe("discount_ask");
+    expect(r.trace.tools).toEqual([]);
+  });
+
   it("refuses discount requests without calling the LLM", async () => {
     const client = fake([say("Sure, 10% off!")]);
     const r = await runChat({ messages: user("Can you give me a discount?"), client });
