@@ -103,7 +103,7 @@ export interface ToolState {
   lang?: "en" | "hi";
 }
 
-function compactQuote(q: Quote) {
+export function compactQuote(q: Quote) {
   return {
     home: `${q.inputs.bhk}BHK in ${q.inputs.city}, ${q.inputs.carpetAreaSqft} sqft`,
     total: q.total,

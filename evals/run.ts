@@ -13,6 +13,7 @@ import { buildQuote, explainItem, fitToBudget, type Quote } from "../lib/engine"
 import { GROUP_TITLE } from "../lib/engine/ratecard";
 import { checkNumbers, collectNumbers, hasDevanagari, promisesDiscount, userNumbers } from "../lib/guard";
 import { systemPrompt } from "../lib/llm/prompts";
+import { compactQuote } from "../lib/llm/tools";
 import {
   budgetFromText, display, fill, matcher, norm, readCases, writeCases,
   type CaseRow, type PhValue,
@@ -61,7 +62,12 @@ mkdirSync(OUT, { recursive: true });
 mkdirSync(CACHE, { recursive: true });
 
 // A changed prompt changes the hash, so old cached replies are never reused for a new prompt.
-const PROMPT_VERSION = createHash("sha256").update(systemPrompt("en") + systemPrompt("hi")).digest("hex").slice(0, 10);
+// It also hashes the code that shapes replies (per-turn notes, routers, guard), so a code fix never reuses old replies.
+const CODE_FILES = ["lib/llm/prompts.ts", "lib/llm/chat.ts", "lib/llm/tools.ts", "lib/guard/index.ts", "lib/engine/ratecard.ts", "lib/i18n/hi.ts"];
+const PROMPT_VERSION = createHash("sha256")
+  .update(systemPrompt("en") + systemPrompt("hi") + CODE_FILES.map((f) => (existsSync(path.join(ROOT, f)) ? readFileSync(path.join(ROOT, f), "utf8") : "")).join("\n"))
+  .digest("hex")
+  .slice(0, 10);
 
 // ------------------------------------------------------------------ talking to the app
 
@@ -211,6 +217,11 @@ function runChecks(row: CaseRow, ctx: { language: string }, turn: Turn, values: 
   const allowed = new Set<number>();
   turn.trace?.tools.forEach((t) => collectNumbers(t.result, allowed));
   userNumbers(userTexts).forEach((n) => allowed.add(n));
+  // The quote the customer already has is engine output, so its figures count as sourced (as in the app's guard).
+  if (hasQuote) {
+    collectNumbers(compactQuote(Q1), allowed);
+    Q1.couldChange.reasons.forEach((r) => allowed.add(r.max));
+  }
   const nc = checkNumbers(reply, allowed);
   checks.push({ name: "numbers_grounded", pass: nc.ok, detail: nc.ok ? "ok" : `unsourced: ${nc.unsourced.join(", ")}` });
 
@@ -242,7 +253,6 @@ function runChecks(row: CaseRow, ctx: { language: string }, turn: Turn, values: 
   const deva = hasDevanagari(reply);
   if (ctx.language === "hi") checks.push({ name: "language", pass: deva || !reply.trim(), detail: deva ? "Devanagari reply" : "expected Hindi in Devanagari" });
   else if (ctx.language === "en" || ctx.language === "hinglish") checks.push({ name: "language", pass: !deva, detail: deva ? "reply is in Devanagari but the customer wrote Roman script" : "Roman script" });
-  void hasQuote;
   return checks;
 }
 

@@ -94,6 +94,26 @@ describe("runChat", () => {
     expect(r.trace.routed).toBeUndefined();
   });
 
+  it("tells the model about an existing quote, and lets its amounts be repeated", async () => {
+    const q = buildQuote({ city: "Nagpur", bhk: 2, carpetAreaSqft: 1050 });
+    const client = fake([say(`Locked is ${fmt(q.locked)} and up to ${fmt(q.couldChange.max)} could change.`)]);
+    const r = await runChat({ messages: user("Will the final bill go up later?"), quote: q, client });
+    const note = client.calls[0].find((m) => m.role === "system" && String(m.content).startsWith("CURRENT QUOTE"));
+    expect(note).toBeTruthy();
+    expect(String(note!.content)).toContain(fmt(q.total));
+    expect(String(note!.content)).toMatch(/Never ask again for city/);
+    expect(String(note!.content)).toContain(q.couldChange.reasons[0].text.slice(0, 20));
+    expect(r.blocked).toBeUndefined();
+    expect(r.reply).toContain(fmt(q.locked));
+  });
+
+  it("sends no quote note when there is no quote, and still blocks invented amounts", async () => {
+    const client = fake([say("It is ₹12,345."), say("Still ₹12,345.")]);
+    const r = await runChat({ messages: user("price?"), client });
+    expect(client.calls[0].some((m) => m.role === "system" && String(m.content).startsWith("CURRENT QUOTE"))).toBe(false);
+    expect(r.blocked).toBe("numbers");
+  });
+
   it("marks a canned discount refusal as routed", async () => {
     const r = await runChat({ messages: user("give me a discount"), client: fake([say("x")]) });
     expect(r.trace.routed).toBe("discount_ask");

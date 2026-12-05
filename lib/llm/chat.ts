@@ -4,8 +4,8 @@ import {
 } from "../guard";
 import type { Quote } from "../engine";
 import { getDict, type Lang } from "../i18n";
-import { RETRY_NOTE, systemPrompt } from "./prompts";
-import { TOOLS, runTool, type Card, type ToolState } from "./tools";
+import { RETRY_NOTE, quoteNote, systemPrompt } from "./prompts";
+import { TOOLS, compactQuote, runTool, type Card, type ToolState } from "./tools";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -83,8 +83,15 @@ export async function runChat(opts: {
   }
   if (!opts.client) return done({ reply: busyText, error: "llm_unavailable" });
 
-  const wire: WireMessage[] = [{ role: "system", content: systemPrompt(hindi ? "hi" : "en") }, ...messages];
+  const wire: WireMessage[] = [{ role: "system", content: systemPrompt(hindi ? "hi" : "en") }];
   const toolNumbers = new Set<number>();
+  // F1: if the customer already has a quote, say so. Its amounts come from the engine, so they count as sourced.
+  if (state.quote) {
+    wire.push({ role: "system", content: quoteNote(state.quote) });
+    collectNumbers(compactQuote(state.quote), toolNumbers);
+    for (const r of state.quote.couldChange.reasons) collectNumbers(r.max, toolNumbers);
+  }
+  wire.push(...messages);
   const customerNumbers = userNumbers(messages.filter((m) => m.role === "user").map((m) => m.content));
 
   // Runs the model (and any tool calls) until it gives a plain text reply.

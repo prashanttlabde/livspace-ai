@@ -18,5 +18,28 @@ export const SYSTEM_PROMPT = BASE_PROMPT;
 export const systemPrompt = (lang: "en" | "hi"): string =>
   lang === "hi" ? `${BASE_PROMPT}\n11. The customer chose Hindi. Reply in simple Hindi (Devanagari script), even if they type English. Keep amounts exactly as the tools give them, like ₹4,77,500.` : BASE_PROMPT;
 
+/**
+ * One short note, built by code from the engine, telling the model what the customer already has on screen.
+ * Without it the model does not know a quote exists when it was made with the buttons or earlier in the chat.
+ */
+export function quoteNote(q: {
+  inputs: { bhk: number; city: string; carpetAreaSqft: number };
+  total: number; locked: number;
+  couldChange: { max: number; reasons: { name: string; max: number; text: string }[] };
+  lines: { label: string; price: number }[];
+  originalTotal?: number;
+  fit?: { budget: number; overBy: number; spareBy: number };
+}): string {
+  const inr = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+  const reasons = q.couldChange.reasons.map((r, i) => `${i + 1}) ${r.name} (up to ${inr(r.max)}): ${r.text}`).join(" ");
+  const lines = q.lines.map((l) => `${l.label} ${inr(l.price)}`).join("; ");
+  const fit = q.fit ? ` Fitted to a ${inr(q.fit.budget)} budget${q.originalTotal ? `; original total ${inr(q.originalTotal)}` : ""}.` : "";
+  return [
+    `CURRENT QUOTE (the customer already has it on screen; amounts here may be repeated exactly): ${q.inputs.bhk}BHK in ${q.inputs.city}, ${q.inputs.carpetAreaSqft} sqft. Total ${inr(q.total)} all-in. Locked ${inr(q.locked)}. Could change up to ${inr(q.couldChange.max)}, for two named reasons only, and only with the customer's approval: ${reasons}${fit}`,
+    `Lines: ${lines}.`,
+    "Never ask again for city, home type or area. For a budget call fit_to_budget, for an item question call explain_item, for booking terms call booking_terms.",
+  ].join("\n");
+}
+
 export const RETRY_NOTE = (unsourced: string[]) =>
   `Your last reply had amounts no tool returned this turn: ${unsourced.join(", ")}. Rewrite it: call the right tool for the figure, or leave the amount out.`;
