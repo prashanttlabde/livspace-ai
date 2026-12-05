@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "quote": "tsx scripts/print-quote.ts",
-    "chat": "node scripts/chat-cli.mjs"
+    "chat": "node scripts/chat-cli.mjs",
+    "eval": "tsx --env-file-if-exists=.env.local scripts/chat-eval.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
